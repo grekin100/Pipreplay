@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff"><meta name="description" content="Local-first historical forex tick charting and replay">
+<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
+<title>PipReplay</title>
+</head>
+<body>
+<header class="topbar">
+ <div class="brand"><span class="brandmark">P</span><div><b>PipReplay</b><small>HISTORICAL MARKET LAB</small></div></div>
+ <div class="head-actions"><span id="storageStatus" class="muted">Local storage</span><button id="themeBtn" class="iconbtn" title="Switch theme">☼</button></div>
+</header>
+<main>
+ <section class="toolbar">
+  <label class="upload">＋ Import tick CSV<input id="fileInput" type="file" accept=".csv,.txt"></label>
+  <select id="datasetSelect" aria-label="Saved datasets"><option value="">No saved dataset</option></select>
+  <button id="deleteDataset" class="control" disabled>Delete dataset</button>
+  <span id="datasetLabel" class="muted">No dataset loaded</span>
+ </section>
+ <section class="chartcard" id="chartcard">
+  <div class="charthead">
+   <div class="instrument"><strong id="chartSymbol">GBPUSD</strong><span class="muted" id="chartMeta">Bid · import a dataset</span></div>
+   <div class="charttools">
+    <button id="crosshairBtn" class="tool active" title="Crosshair">＋</button>
+    <button id="trendBtn" class="tool" title="Trendline">╱</button>
+    <button id="rrBtn" class="tool" title="Risk/reward measurement">R:R</button>
+    <button id="zoomInBtn" class="tool" title="Zoom in horizontally" aria-label="Zoom in">＋</button><button id="zoomOutBtn" class="tool" title="Zoom out horizontally" aria-label="Zoom out">−</button><button id="priceFitBtn" class="tool" title="Auto-fit price scale" aria-label="Auto-fit price scale">A</button><button id="resetViewBtn" class="tool" title="Reset chart view" aria-label="Reset chart view">↺</button><button id="fullscreenBtn" class="tool" title="Expand chart" aria-label="Expand chart">⛶</button>
+   </div>
+  </div>
+  <div class="timebar">
+   <div id="timeframes" class="timeframes">
+    <button data-tf="1m" class="active">1m</button><button data-tf="2m">2m</button><button data-tf="3m">3m</button><button data-tf="5m">5m</button><button data-tf="15m">15m</button><button data-tf="30m">30m</button><button data-tf="1h">1H</button><button data-tf="4h">4H</button><button data-tf="1d">1D</button><button data-tf="1w">1W</button><button data-tf="1mo">1M</button>
+   </div>
+   <span class="muted" id="timezoneLabel">NEW YORK · EASTERN TIME · BID</span>
+  </div>
+  <div class="chartwrap" id="chartwrap"><canvas id="chart" role="img" aria-label="Interactive historical candlestick chart. Drag the plot to pan time and price. Drag the right price axis to scale prices and the bottom time axis to scale time. Pinch horizontally or vertically to zoom; use two fingers to zoom both. Double-tap either axis or the chart to reset its view."></canvas><div id="drawingMenu" class="drawing-menu hidden" role="group" aria-label="Selected drawing actions"><span>Drawing selected</span><button id="deleteSelectedDrawing" class="delete-drawing">Delete</button><button id="cancelDrawingMenu" class="close-drawing" aria-label="Close drawing menu">×</button></div><div id="emptyState" class="empty"><div class="emptyicon">⌁</div><b>Import your Exness tick data</b><p>CSV columns: Timestamp, Bid (Ask optional).</p><label class="upload secondary">Choose CSV<input id="emptyFileInput" type="file" accept=".csv,.txt"></label></div><div id="loadingOverlay" class="loading hidden"><div class="spinner"></div><b id="loadingText">Processing…</b><span id="loadingSub" class="muted">Keep this tab open.</span></div></div>
+  <div class="chartfoot"><span id="ohlc">O — H — L — C —</span><span id="cursorInfo">Drag plot to pan · drag axes to scale · pinch to zoom · double-tap to reset</span></div>
+ </section>
+ <section class="panel replay">
+  <div class="sectiontitle"><b>Historical replay</b><span id="replayStatus" class="muted">Not loaded</span></div>
+  <div class="replayrow"><button id="stepBack" class="control">−1 candle</button><button id="playBtn" class="play">▶ Play</button><button id="stepForward" class="control">+1 candle</button><label class="speedlabel">Speed <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="25">25×</option><option value="50">50×</option><option value="100">100×</option></select></label><button id="toEnd" class="control">Latest</button></div>
+  <input id="replayRange" type="range" min="0" max="0" value="0"><div class="rangefoot"><span id="replayDate">—</span><span id="replayCount">0 / 0 candles</span></div>
+ </section>
+ <section class="panel">
+  <div class="sectiontitle"><b>Risk-to-reward measurement</b><span class="muted">Chart analysis only · no orders</span></div>
+  <div class="measuregrid"><div><label>Entry price</label><input id="entry" inputmode="decimal" placeholder="1.35000"></div><div><label>Stop price</label><input id="stop" inputmode="decimal" placeholder="1.34800"></div><div><label>Target price</label><input id="target" inputmode="decimal" placeholder="1.35600"></div><button id="calcRR" class="primary">Calculate</button></div>
+  <div id="rrResult" class="rrresult">Enter entry, stop and target prices. Or select R:R above and mark three levels directly on the chart.</div>
+  <div class="drawrow"><button id="clearDrawings" class="control">Clear drawings</button><span class="muted">R:R drawing: click entry, stop, then target. Trendline: click two points.</span></div>
+ </section>
+ <section class="panel">
+  <div class="sectiontitle"><b>Dataset diagnostics</b><span id="loadStatus" class="muted">Ready</span></div>
+  <div class="stats"><div><small>File size</small><b id="fileSize">—</b></div><div><small>Tick rows</small><b id="tickCount">—</b></div><div><small>Valid ticks</small><b id="validCount">—</b></div><div><small>Data range</small><b id="dateRange">—</b></div></div>
+  <div class="quota"><span id="quotaText">Checking local storage capacity…</span></div>
+  <p class="note">Candles use original Bid ticks. No missing candles are invented. All chart labels and calendar candle boundaries use America/New_York; weeks begin Monday. Data is stored locally in compact IndexedDB chunks. Browser storage limits depend on available phone storage and browser policy.</p>
+ </section>
+ <footer> PIPREPLAY · Local historical charting · No broker connection · No trade execution </footer>
+</main>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body></html>
