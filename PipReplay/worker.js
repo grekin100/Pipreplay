@@ -10,7 +10,23 @@ function nyParts(ms){const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/
 function nyOffset(ms){const p=nyParts(ms);return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(ms/1000)*1000}
 function nyWallToUtc(y,m,d,h=0,mi=0,reference=NaN){const wall=Date.UTC(y,m-1,d,h,mi),candidates=[wall+4*3600000,wall+5*3600000].filter(t=>{const p=nyParts(t);return p.year===y&&p.month===m&&p.day===d&&p.hour===h&&p.minute===mi});if(!candidates.length){let guess=wall+5*3600000;for(let i=0;i<4;i++)guess=wall-nyOffset(guess);return guess}if(Number.isFinite(reference)){const prior=candidates.filter(t=>t<=reference);if(prior.length)return Math.max(...prior);return Math.min(...candidates)}return candidates[0]}
 function makeBucketizer(tf){if(!TF[tf])throw Error('Unsupported timeframe '+tf);const intraday=['1m','2m','3m','5m','15m','30m','1h','4h'].includes(tf),w=TF[tf];return ms=>{const p=nyParts(ms);if(intraday){const local=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute);const step=w;const startLocal=Math.floor(local/step)*step;const d=new Date(startLocal);return nyWallToUtc(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate(),d.getUTCHours(),d.getUTCMinutes(),ms)}if(tf==='1d')return nyWallToUtc(p.year,p.month,p.day);if(tf==='1w'){const day=new Date(Date.UTC(p.year,p.month-1,p.day)).getUTCDay();const back=(day+6)%7;const d=new Date(Date.UTC(p.year,p.month-1,p.day-back));return nyWallToUtc(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate())}return nyWallToUtc(p.year,p.month,1)}}
-function parseTime(s){const v=String(s||'').trim();if(!v)return NaN;let t=Date.parse(v);if(Number.isFinite(t))return t;if(/^\d{10}(\.\d+)?$/.test(v))return Number(v)*1000;if(/^\d{13}$/.test(v))return Number(v);return NaN}
+function parseTime(s){
+ const v=String(s??'').trim();if(!v)return NaN;
+ if(/^\d{10}(?:\.\d+)?$/.test(v))return Number(v)*1000;
+ if(/^\d{13}$/.test(v))return Number(v);
+ // Explicit offsets are authoritative; timezone-less market timestamps are UTC.
+ const explicit=/^(?:\d{4}-\d{2}-\d{2}|\d{4}\.\d{2}\.\d{2})[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
+ if(explicit.test(v))return Date.parse(v.replace(/^(\d{4})\.(\d{2})\.(\d{2})/,'$1-$2-$3'));
+ const m=v.match(/^(\d{4})[-.](\d{2})[-.](\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?)?$/);
+ if(m){
+  const [,ys,mos,ds,hs='0',mis='0',ss='0',frac='0']=m;
+  const y=+ys,mo=+mos,d=+ds,h=+hs,mi=+mis,se=+ss,ms=+(frac+'000').slice(0,3);
+  const t=Date.UTC(y,mo-1,d,h,mi,se,ms),check=new Date(t);
+  if(check.getUTCFullYear()!==y||check.getUTCMonth()!==mo-1||check.getUTCDate()!==d||check.getUTCHours()!==h||check.getUTCMinutes()!==mi||check.getUTCSeconds()!==se)return NaN;
+  return t;
+ }
+ return NaN;
+}
 function parseCSVLine(line,delim){const out=[];let s='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'){if(q&&line[i+1]==='"'){s+='"';i++}else q=!q}else if(c===delim&&!q){out.push(s);s=''}else s+=c}out.push(s);return out}
 function detectDelimiter(line){for(const d of [',',';','\t'])if((line.match(new RegExp(d==='\t'?'\\t':d===';'?'\\;':',','g'))||[]).length>=1)return d;return ','}
 function parseHeader(h){const a=h.map(x=>x.trim().toLowerCase());const find=re=>a.findIndex(x=>re.test(x));return {time:find(/time|date|timestamp/),bid:find(/^bid$|bid price|^price$/),ask:find(/^ask$|ask price/)}}
@@ -24,6 +40,6 @@ carry+=decoder.decode();if(carry.trim()&&header){const c=parseCSVLine(carry,deli
 async function edgeTime(id,last){let val=last?-Infinity:Infinity;await new Promise((resolve,reject)=>{const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id),last?'prev':'next');q.onsuccess=()=>{const c=q.result;if(!c)return resolve();const a=c.value.data;for(let i=0;i<a.length;i+=2)val=last?Math.max(val,a[i]):Math.min(val,a[i]);c.continue()};q.onerror=()=>reject(q.error)});return Number.isFinite(val)?val:null}
 async function readTicks(id,cutoff=Infinity){const rows=[];await new Promise((resolve,reject)=>{const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id));q.onsuccess=()=>{const c=q.result;if(!c)return resolve();const a=c.value.data;for(let i=0;i<a.length;i+=2)if(a[i]<=cutoff)rows.push({t:a[i],b:a[i+1],seq:c.value.seq*CHUNK+i/2});c.continue()};q.onerror=()=>reject(q.error)});rows.sort((a,b)=>a.t-b.t||a.seq-b.seq);return rows}
 function aggregate(rows,tf,cutoff=Infinity){const bucket=makeBucketizer(tf),out=[];let cur=null;for(const r of rows){if(r.t>cutoff)break;const start=bucket(r.t);if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:r.b,high:r.b,low:r.b,close:r.b,count:1,firstTickTime:r.t,lastTickTime:r.t}}else{cur.high=Math.max(cur.high,r.b);cur.low=Math.min(cur.low,r.b);cur.close=r.b;cur.count++;cur.lastTickTime=r.t}}if(cur)out.push(cur);return out}
-async function candles(id,tf,cutoff){const rows=await readTicks(id,cutoff==null?Infinity:cutoff);const data=aggregate(rows,tf,cutoff==null?Infinity:cutoff);postMessage({type:'candles',datasetId:id,tf,candles:data,cutoff:cutoff??null})}
-async function handle(m){try{if(m.type==='init'){db=await openDB();postMessage({type:'ready'})}else if(!db)throw Error('Database is not ready');else if(m.type==='list')await list();else if(m.type==='import')await importFile(m.file,m.datasetId);else if(m.type==='candles')await candles(m.datasetId,m.tf,m.cutoff);else if(m.type==='delete')await deleteDataset(m.datasetId);else if(m.type==='load'){const datasets=await allDatasets();const dataset=datasets.find(x=>x.id===m.datasetId);postMessage({type:'loaded',dataset})}}catch(e){postMessage({type:'error',message:e.message||String(e),request:m.type})}}
+async function candles(id,tf,cutoff,requestId){const rows=await readTicks(id,cutoff==null?Infinity:cutoff);const data=aggregate(rows,tf,cutoff==null?Infinity:cutoff);postMessage({type:'candles',datasetId:id,tf,candles:data,cutoff:cutoff??null,requestId:requestId??null})}
+async function handle(m){try{if(m.type==='init'){db=await openDB();postMessage({type:'ready'})}else if(!db)throw Error('Database is not ready');else if(m.type==='list')await list();else if(m.type==='import')await importFile(m.file,m.datasetId);else if(m.type==='candles')await candles(m.datasetId,m.tf,m.cutoff,m.requestId);else if(m.type==='delete')await deleteDataset(m.datasetId);else if(m.type==='load'){const datasets=await allDatasets();const dataset=datasets.find(x=>x.id===m.datasetId);postMessage({type:'loaded',dataset})}}catch(e){postMessage({type:'error',message:e.message||String(e),request:m.type})}}
 onmessage=e=>handle(e.data);
