@@ -1,0 +1,12 @@
+{
+  "name": "PipReplay — Historical Market Lab",
+  "short_name": "PipReplay",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "description": "Local-first historical forex tick charting and replay",
+  "icons": []
+}
