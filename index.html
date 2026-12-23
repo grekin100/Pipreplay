@@ -22,6 +22,7 @@
   <div class="charthead">
    <div class="instrument"><strong id="chartSymbol">GBPUSD</strong><span class="muted" id="chartMeta">Bid · import a dataset</span></div>
    <div class="charttools">
+    <select id="priceSide" class="price-side" aria-label="Chart price side" title="Switch between Bid and Ask" disabled><option value="bid">Bid</option><option value="ask" disabled>Ask</option></select>
     <button id="crosshairBtn" class="tool active" title="Crosshair">＋</button>
     <button id="trendBtn" class="tool" title="Trendline">╱</button>
     <button id="rrBtn" class="tool" title="Risk/reward measurement">R:R</button>
@@ -34,7 +35,7 @@
    </div>
    <span class="muted" id="timezoneLabel">NEW YORK · EASTERN TIME · BID</span>
   </div>
-  <div class="chartwrap" id="chartwrap"><canvas id="chart" role="img" aria-label="Interactive historical candlestick chart. Drag the plot to pan time and price. Drag the right price axis to scale prices and the bottom time axis to scale time. Pinch horizontally or vertically to zoom; use two fingers to zoom both. Double-tap either axis or the chart to reset its view."></canvas><div id="drawingMenu" class="drawing-menu hidden" role="group" aria-label="Selected drawing actions"><span>Drawing selected</span><button id="deleteSelectedDrawing" class="delete-drawing">Delete</button><button id="cancelDrawingMenu" class="close-drawing" aria-label="Close drawing menu">×</button></div><div id="emptyState" class="empty"><div class="emptyicon">⌁</div><b>Import your Exness tick data</b><p>CSV columns: Timestamp, Bid (Ask optional).</p><label class="upload secondary">Choose CSV<input id="emptyFileInput" type="file" accept=".csv,.txt"></label></div><div id="loadingOverlay" class="loading hidden"><div class="spinner"></div><b id="loadingText">Processing…</b><span id="loadingSub" class="muted">Keep this tab open.</span></div></div>
+  <div class="chartwrap" id="chartwrap"><canvas id="chart" role="img" aria-label="Interactive historical candlestick chart. Drag the plot to pan time and price. Drag the right price axis to scale prices and the bottom time axis to scale time. Pinch horizontally or vertically to zoom; use two fingers to zoom both. Double-tap either axis or the chart to reset its view."></canvas><div id="drawingMenu" class="drawing-menu hidden" role="group" aria-label="Selected drawing actions"><span>Drawing selected</span><button id="deleteSelectedDrawing" class="delete-drawing">Delete</button><button id="cancelDrawingMenu" class="close-drawing" aria-label="Close drawing menu">×</button></div><div id="emptyState" class="empty"><div class="emptyicon">⌁</div><b>Import your Exness tick data</b><p>CSV columns: Timestamp, Bid, Ask. Ask view requires valid Ask ticks.</p><label class="upload secondary">Choose CSV<input id="emptyFileInput" type="file" accept=".csv,.txt"></label></div><div id="loadingOverlay" class="loading hidden"><div class="spinner"></div><b id="loadingText">Processing…</b><span id="loadingSub" class="muted">Keep this tab open.</span></div></div>
   <div class="chartfoot"><span id="ohlc">O — H — L — C —</span><span id="cursorInfo">Drag plot to pan · drag axes to scale · pinch to zoom · double-tap to reset</span></div>
  </section>
  <section class="panel replay">
@@ -52,7 +53,7 @@
   <div class="sectiontitle"><b>Dataset diagnostics</b><span id="loadStatus" class="muted">Ready</span></div>
   <div class="stats"><div><small>File size</small><b id="fileSize">—</b></div><div><small>Tick rows</small><b id="tickCount">—</b></div><div><small>Valid ticks</small><b id="validCount">—</b></div><div><small>Data range</small><b id="dateRange">—</b></div></div>
   <div class="quota"><span id="quotaText">Checking local storage capacity…</span></div>
-  <p class="note">Candles use original Bid ticks. No missing candles are invented. All chart labels and calendar candle boundaries use America/New_York; weeks begin Monday. Data is stored locally in compact IndexedDB chunks. Browser storage limits depend on available phone storage and browser policy.</p>
+  <p class="note">Candles use original Bid or Ask ticks from the imported CSV; Ask view is available only when valid Ask ticks exist. No missing candles are invented. All chart labels and calendar candle boundaries use America/New_York; weeks begin Monday. Data is stored locally in compact IndexedDB chunks. Browser storage limits depend on available phone storage and browser policy.</p>
  </section>
  <footer> PIPREPLAY · Local historical charting · No broker connection · No trade execution </footer>
 </main>
