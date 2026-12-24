@@ -1,7 +1,11 @@
 # PipReplay
 
-Standalone local-first tick replay app. Deploy the repository root to Cloudflare Pages with no build command and no framework preset.
+Standalone local-first historical tick chart and replay application. Deploy the repository root to Cloudflare Pages with no build command and no framework preset.
 
-CSV requires a timestamp column and Bid column. Supported timestamp headers include time, date, datetime, timestamp and UTC time. Unix seconds/milliseconds and ISO timestamps are supported. Timestamps without an explicit timezone are treated as UTC.
+CSV imports require a timestamp column and a Bid column; an Ask column is optional but needed for Ask plotting. Supported timestamps include Unix seconds (fractional seconds supported), Unix milliseconds, ISO timestamps with explicit UTC/offset suffixes, and timezone-less date/time strings. Explicit timestamp offsets are authoritative. A timezone hint in the timestamp header such as `UTC+2` or `GMT-0500` is applied to timezone-less values. If no timezone hint or explicit offset exists, timezone-less values are interpreted as UTC; confirm that assumption against the source export before relying on exact candle boundaries. The detected assumption and out-of-order row count are shown in dataset diagnostics.
 
-Timeframes: 1m, 2m, 3m, 5m, 15m, 30m, 1H, 4H, 1D, 1W and 1M. Candles are aggregated directly from sorted original Bid ticks. Replay position is an exact tick timestamp and the active candle never includes ticks after that cursor. New York calendar boundaries account for DST. Imported data is stored locally in IndexedDB.
+Bid and Ask candles are aggregated separately from their respective original tick prices. Blank, malformed, zero, and negative prices are excluded rather than converted into zero-price ticks. Missing Ask observations are excluded only from Ask candles. Out-of-order rows are sorted chronologically with original row order retained for equal timestamps.
+
+Timeframes: 1m, 2m, 3m, 5m, 15m, 30m, 1H, 4H, 1D, 1W and 1M. Calendar candle boundaries use America/New_York with DST-aware conversion; weeks begin Monday. Replay cutoff is applied to original tick timestamps, so the active candle never includes a tick after the selected replay point. Sorted tick streams are cached separately for Bid and Ask to avoid rereading and resorting on every timeframe change.
+
+Imported data is stored locally in IndexedDB. The GitHub Actions validation workflow checks JavaScript syntax, deployment-copy parity, timestamp handling, DST boundaries, replay cutoff, and independent OHLC aggregation expectations for both sides across all supported timeframes.
