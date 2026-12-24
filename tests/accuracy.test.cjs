@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync('worker.js','utf8')+'\nglobalThis.__test={parseTime,parseHeader,parsePrice,makeBucketizer,aggregate};';
-const context={Intl,Date,Math,Number,String,Array,Map,Set,Float64Array,NaN,Infinity};
+const context={Intl,Date,Math,Number,String,Array,Map,Set,Float64Array,NaN,Infinity,onmessage:null,postMessage(){}};
 vm.createContext(context);vm.runInContext(source,context);
 const {parseTime,parseHeader,parsePrice,makeBucketizer,aggregate}=context.__test;
 const eq=(a,b,msg)=>assert.equal(a,b,msg);
