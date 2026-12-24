@@ -60,16 +60,16 @@ const tickCache=new Map(),tickLoadPromises=new Map();
 async function yieldWorker(){return new Promise(resolve=>setTimeout(resolve,0))}
 async function stableSortTicks(rows,id,side,total){
  const n=rows.length;if(n<2)return rows;
- let src=rows,dst=new Array(n),work=0;
- for(let width=1;width<n;width*=2){
+ let src=rows,dst=new Array(n),work=0,pass=0,passes=Math.ceil(Math.log2(n));
+ for(let width=1;width<n;width*=2,pass++){
   for(let left=0;left<n;left+=width*2){
    const mid=Math.min(left+width,n),right=Math.min(left+width*2,n);let i=left,j=mid,k=left;
    while(i<mid&&j<right){const a=src[i],b=src[j];if(a.t<b.t||(a.t===b.t&&a.seq<=b.seq))dst[k++]=src[i++];else dst[k++]=src[j++];work++}
    while(i<mid){dst[k++]=src[i++];work++}while(j<right){dst[k++]=src[j++];work++}
-   if(work>=262144){postMessage({type:'progress',phase:'sortTicks',side,ticksSeen:Math.min(n,work),totalTicks:n,detail:'Ordering out-of-sequence ticks'});work=0;await yieldWorker()}
+   if(work>=262144){postMessage({type:'progress',phase:'sortTicks',side,phaseProgress:Math.round((pass+1)/passes*100),ticksSeen:n,totalTicks:n,detail:'Ordering out-of-sequence ticks'});work=0;await yieldWorker()}
   }
   const swap=src;src=dst;dst=swap;
-  postMessage({type:'progress',phase:'sortTicks',side,ticksSeen:Math.min(n,width*2),totalTicks:n,detail:'Ordering out-of-sequence ticks'});
+  postMessage({type:'progress',phase:'sortTicks',side,phaseProgress:Math.round((pass+1)/passes*100),ticksSeen:n,totalTicks:n,detail:'Ordering out-of-sequence ticks'});
   await yieldWorker();
  }
  return src;
