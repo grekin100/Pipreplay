@@ -43,7 +43,7 @@ const b=bars[pos];$('ohlc').textContent=b?'O '+price(b.open)+' H '+price(b.high)
 function candles(keepViewport=false){if(!db)return;preserveViewport=keepViewport;loading(true,'Building '+tf+' '+side.toUpperCase()+' candles…');send('candles',{datasetId:db.id,tf:tf,side:side,cutoff:null})}
 function cursor(n){if(!fullBars.length)return;const next=Math.max(0,Math.min(fullBars.length-1,n));replayTime=fullBars[next].lastTickTime;loading(true,'Aligning replay to exact source tick…');send('candles',{datasetId:db.id,tf:tf,side:side,cutoff:replayTime})}
 function list(){send('list')}
-function importFile(f){if(!f)return;loading(true,'Importing tick CSV…');send('import',{file:f});$('fileInput').value='';$('emptyFileInput').value=''}
+function importFile(f){if(!f)return;const offset=Number($('timestampOffset').value);if(!Number.isFinite(offset)||offset< -12||offset>14){say('Timestamp UTC offset must be between -12 and +14 hours.');return}loading(true,'Importing tick CSV…');send('import',{file:f,timestampOffsetMinutes:Math.round(offset*60)});$('fileInput').value='';$('emptyFileInput').value=''}
 $('fileInput').onchange=e=>importFile(e.target.files[0]);$('emptyFileInput').onchange=e=>importFile(e.target.files[0]);
 $('datasetSelect').onchange=e=>{if(e.target.value){loading(true,'Loading dataset…');send('load',{datasetId:e.target.value})}};
 $('deleteDataset').onclick=()=>{if(db&&confirm('Delete this local dataset?'))send('delete',{datasetId:db.id})};
