@@ -1,0 +1,29 @@
+name: PipReplay validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax-and-deployment-parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          for file in app.js worker.js sw.js PipReplay/app.js PipReplay/worker.js PipReplay/sw.js; do
+            node --check "$file"
+          done
+      - name: Ensure both deployment roots stay identical
+        run: |
+          for file in app.js worker.js index.html styles.css sw.js manifest.webmanifest; do
+            cmp --silent "$file" "PipReplay/$file" || {
+              echo "Deployment copies differ: $file"
+              exit 1
+            }
+          done
