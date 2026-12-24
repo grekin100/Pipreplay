@@ -118,3 +118,7 @@ canvas{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 [data-theme=dark] .chartcard,[data-theme=dark] .panel{border-color:var(--line)}
 [data-theme=dark] .chartfoot{color:var(--muted)}
 [data-theme=dark] .rrresult,[data-theme=dark] .stats div{background:var(--panel2);border-color:var(--line)}
+
+/* Bid/Ask source selector */
+.price-side{min-width:65px;height:32px;padding:4px 8px;font-weight:750;border-color:var(--line);background:var(--panel2);color:var(--text);cursor:pointer}.price-side:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:760px){.price-side{height:31px;min-width:59px;padding:4px 6px;font-size:12px}}
