@@ -122,3 +122,5 @@ canvas{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 /* Bid/Ask source selector */
 .price-side{min-width:65px;height:32px;padding:4px 8px;font-weight:750;border-color:var(--line);background:var(--panel2);color:var(--text);cursor:pointer}.price-side:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:760px){.price-side{height:31px;min-width:59px;padding:4px 6px;font-size:12px}}
+
+.timezone-choice{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted,#778392)}.timezone-choice input{width:72px;min-width:72px;padding:7px;border:1px solid var(--border,#d9e0e8);border-radius:7px;background:var(--panel,#fff);color:inherit}
