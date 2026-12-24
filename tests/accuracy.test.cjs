@@ -27,6 +27,11 @@ function oracle(rows,tf,cutoff=Infinity){const bucket=makeBucketizer(tf),groups=
 for(const side of ['bid','ask'])for(const tf of ['1m','2m','3m','5m','15m','30m','1h','4h','1d','1w','1mo']){const base=Date.UTC(2026,2,8,5,50),rows=[];for(let i=0;i<500;i++){const t=base+i*13721,price=(side==='bid'?1.08:1.0802)+Math.sin(i/7)*.001+i*.0000003;rows.push({t,b:price})}const cutoff=base+13721*317,actual=aggregate(rows,tf,cutoff),expected=oracle(rows,tf,cutoff);assert.deepEqual(JSON.parse(JSON.stringify(actual)),JSON.parse(JSON.stringify(expected)),side+' '+tf+' independent OHLC oracle')}
 const unsorted=[{t:3,b:1,seq:2},{t:1,b:2,seq:0},{t:2,b:3,seq:1}].sort((a,b)=>a.t-b.t||a.seq-b.seq);
 eq(unsorted.map(x=>x.t).join(','),'1,2,3','chronological ordering');
+const workerSource=fs.readFileSync('worker.js','utf8');
+const aggregateBody=workerSource.slice(workerSource.indexOf('async function aggregateStored('),workerSource.indexOf('async function candles('));
+assert.match(aggregateBody,/\.index\('datasetId'\)\.openCursor/,'ordered aggregation uses one IndexedDB cursor');
+assert.doesNotMatch(aggregateBody,/tx\('ticks'\)\.get\(/,'ordered aggregation avoids per-chunk IndexedDB get requests');
+assert.match(workerSource,/engineVersion:'tick-stream-v24'/,'optimized worker version marker');
 console.log('PipReplay accuracy tests passed: timestamps, offsets, invalid values, DST boundaries, 2 sides × 11 timeframes, replay cutoff, and independent OHLC oracle.');
 (async()=>{
  const input=[];for(let i=0;i<12000;i++){const t=(i*7919)%12000;input.push({t,b:i,seq:i})}
