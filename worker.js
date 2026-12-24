@@ -62,10 +62,10 @@ async function aggregateStored(id,tf,cutoff,side,meta){
   const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id));
   q.onsuccess=()=>{
    const c=q.result;if(!c){resolve();return}
-   const a=c.value.data;
+   const a=c.value.data;let stopped=false;
    for(let i=0;i<a.length;i+=stride){
     const t=a[i],p=a[i+priceIndex];seen++;
-    if(t>cutoff)break;
+    if(t>cutoff){stopped=true;break;}
     if(!Number.isFinite(t)||!Number.isFinite(p))continue;
     const start=bucket(t);
     if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:p,high:p,low:p,close:p,count:1,firstTickTime:t,lastTickTime:t}}
@@ -73,7 +73,7 @@ async function aggregateStored(id,tf,cutoff,side,meta){
    }
    processed++;
    postMessage({type:'progress',phase:'candles',side,processed,total:Math.max(1,meta?.chunks||processed),ticksSeen:seen});
-   c.continue();
+   if(stopped){resolve();return;}c.continue();
   };
   q.onerror=()=>reject(q.error);
  });
