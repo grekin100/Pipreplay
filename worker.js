@@ -84,8 +84,19 @@ async function readTicks(id,side='bid'){
  tickLoadPromises.set(key,task);try{return await task}finally{tickLoadPromises.delete(key)}
 }
 function aggregate(rows,tf,cutoff=Infinity){const bucket=makeBucketizer(tf),out=[];let cur=null;for(const r of rows){if(r.t>cutoff)break;const start=bucket(r.t);if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:r.b,high:r.b,low:r.b,close:r.b,count:1,firstTickTime:r.t,lastTickTime:r.t}}else{cur.high=Math.max(cur.high,r.b);cur.low=Math.min(cur.low,r.b);cur.close=r.b;cur.count++;cur.lastTickTime=r.t}}if(cur)out.push(cur);return out}
+async function isDescendingStored(id,meta,side){
+ const stride=meta?.storageStride||2;let previous=Infinity,descending=true,seen=0;
+ await new Promise((resolve,reject)=>{const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id));q.onsuccess=()=>{const c=q.result;if(!c){resolve();return}const a=c.value.data;for(let i=0;i<a.length;i+=stride){const t=a[i];if(!Number.isFinite(t))continue;if(t>previous){descending=false;break}previous=t;seen++}postMessage({type:'progress',phase:'scanOrder',side,ticksSeen:seen,totalTicks:Math.max(1,meta?.ticks||0),detail:'Checking source tick order'});if(!descending){resolve();return}c.continue()};q.onerror=()=>reject(q.error)});
+ return descending&&seen>1;
+}
+async function aggregateDescendingStored(id,tf,cutoff,side,meta){
+ const bucket=makeBucketizer(tf),out=[];let cur=null,seen=0;const stride=meta?.storageStride||2,priceIndex=side==='ask'&&stride===3?2:1,total=Math.max(1,meta?.ticks||0);
+ await new Promise((resolve,reject)=>{const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id),'prev');q.onsuccess=()=>{const c=q.result;if(!c){resolve();return}const a=c.value.data;for(let i=a.length-stride;i>=0;i-=stride){const t=a[i],p=a[i+priceIndex];if(t>cutoff)continue;if(!Number.isFinite(t)||!Number.isFinite(p))continue;const start=bucket(t);if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:p,high:p,low:p,close:p,count:1,firstTickTime:t,lastTickTime:t}}else{cur.high=Math.max(cur.high,p);cur.low=Math.min(cur.low,p);cur.close=p;cur.count++;cur.lastTickTime=t}if(++seen%32768===0){postMessage({type:'progress',phase:'aggregateTicks',side,ticksSeen:seen,totalTicks:total,detail:'Building candles in chronological order'});}}postMessage({type:'progress',phase:'aggregateTicks',side,ticksSeen:seen,totalTicks:total,detail:'Building candles in chronological order'});c.continue()};q.onerror=()=>reject(q.error)});
+ if(cur)out.push(cur);return out;
+}
 async function aggregateStored(id,tf,cutoff,side,meta){
  if((meta?.outOfOrder||0)>0){
+  if(await isDescendingStored(id,meta,side))return aggregateDescendingStored(id,tf,cutoff,side,meta);
   const rows=await readTicks(id,side),bucket=makeBucketizer(tf),out=[];let cur=null,seen=0;
   for(const r of rows){if(r.t>cutoff)break;const start=bucket(r.t);if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:r.b,high:r.b,low:r.b,close:r.b,count:1,firstTickTime:r.t,lastTickTime:r.t}}else{cur.high=Math.max(cur.high,r.b);cur.low=Math.min(cur.low,r.b);cur.close=r.b;cur.count++;cur.lastTickTime=r.t}if(++seen%32768===0){postMessage({type:'progress',phase:'aggregateTicks',side,ticksSeen:seen,totalTicks:rows.length,detail:'Building candles from ordered ticks'});await yieldWorker()}}
   if(cur)out.push(cur);return out;
