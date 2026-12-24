@@ -6,7 +6,20 @@ let db;
 function openDB(){return new Promise((resolve,reject)=>{const q=indexedDB.open(DB_NAME,DB_VERSION);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('datasets'))d.createObjectStore('datasets',{keyPath:'id'});if(!d.objectStoreNames.contains('ticks')){const s=d.createObjectStore('ticks',{keyPath:['datasetId','seq']});s.createIndex('datasetId','datasetId')}if(!d.objectStoreNames.contains('candles')){const s=d.createObjectStore('candles',{keyPath:['datasetId','tf','seq']});s.createIndex('datasetTf',['datasetId','tf'])}};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)})}
 function tx(store,mode='readonly'){return db.transaction(store,mode).objectStore(store)}
 function request(q){return new Promise((r,j)=>{q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)})}
-function nyParts(ms){const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms));const o={};for(const x of p)if(x.type!=='literal')o[x.type]=+x.value;return o}
+const nyFormatter=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const nyHourOffsetCache=new Map();
+function nyParts(ms){
+ const hourKey=Math.floor(ms/3600000);
+ let offset=nyHourOffsetCache.get(hourKey);
+ if(offset===undefined){
+  const p={};for(const x of nyFormatter.formatToParts(new Date(ms)))if(x.type!=='literal')p[x.type]=+x.value;
+  offset=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(ms/1000)*1000;
+  nyHourOffsetCache.set(hourKey,offset);
+  if(nyHourOffsetCache.size>4096)nyHourOffsetCache.delete(nyHourOffsetCache.keys().next().value);
+ }
+ const d=new Date(ms+offset);
+ return {year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate(),hour:d.getUTCHours(),minute:d.getUTCMinutes(),second:d.getUTCSeconds()};
+}
 function nyOffset(ms){const p=nyParts(ms);return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(ms/1000)*1000}
 function nyWallToUtc(y,m,d,h=0,mi=0,reference=NaN){const wall=Date.UTC(y,m-1,d,h,mi),candidates=[wall+4*3600000,wall+5*3600000].filter(t=>{const p=nyParts(t);return p.year===y&&p.month===m&&p.day===d&&p.hour===h&&p.minute===mi});if(!candidates.length){let guess=wall+5*3600000;for(let i=0;i<4;i++)guess=wall-nyOffset(guess);return guess}if(Number.isFinite(reference)){const prior=candidates.filter(t=>t<=reference);if(prior.length)return Math.max(...prior);return Math.min(...candidates)}return candidates[0]}
 function makeBucketizer(tf){if(!TF[tf])throw Error('Unsupported timeframe '+tf);const intraday=['1m','2m','3m','5m','15m','30m','1h','4h'].includes(tf),w=TF[tf];return ms=>{const p=nyParts(ms);if(intraday){const local=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute);const step=w;const startLocal=Math.floor(local/step)*step;const d=new Date(startLocal);return nyWallToUtc(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate(),d.getUTCHours(),d.getUTCMinutes(),ms)}if(tf==='1d')return nyWallToUtc(p.year,p.month,p.day);if(tf==='1w'){const day=new Date(Date.UTC(p.year,p.month-1,p.day)).getUTCDay();const back=(day+6)%7;const d=new Date(Date.UTC(p.year,p.month-1,p.day-back));return nyWallToUtc(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate())}return nyWallToUtc(p.year,p.month,1)}}
@@ -56,8 +69,8 @@ async function readTicks(id,side='bid'){
 function aggregate(rows,tf,cutoff=Infinity){const bucket=makeBucketizer(tf),out=[];let cur=null;for(const r of rows){if(r.t>cutoff)break;const start=bucket(r.t);if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:r.b,high:r.b,low:r.b,close:r.b,count:1,firstTickTime:r.t,lastTickTime:r.t}}else{cur.high=Math.max(cur.high,r.b);cur.low=Math.min(cur.low,r.b);cur.close=r.b;cur.count++;cur.lastTickTime=r.t}}if(cur)out.push(cur);return out}
 async function aggregateStored(id,tf,cutoff,side,meta){
  if((meta?.outOfOrder||0)>0)return aggregate(await readTicks(id,side),tf,cutoff);
- const bucket=makeBucketizer(tf),out=[];let cur=null,processed=0,seen=0;
- const stride=meta?.storageStride||2,priceIndex=side==='ask'&&stride===3?2:1;
+ const bucket=makeBucketizer(tf),out=[];let cur=null,processed=0,seen=0,lastReport=0;
+ const stride=meta?.storageStride||2,priceIndex=side==='ask'&&stride===3?2:1,totalTicks=Math.max(1,meta?.ticks||0);
  await new Promise((resolve,reject)=>{
   const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id));
   q.onsuccess=()=>{
@@ -70,9 +83,10 @@ async function aggregateStored(id,tf,cutoff,side,meta){
     const start=bucket(t);
     if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:p,high:p,low:p,close:p,count:1,firstTickTime:t,lastTickTime:t}}
     else{cur.high=Math.max(cur.high,p);cur.low=Math.min(cur.low,p);cur.close=p;cur.count++;cur.lastTickTime=t}
+    if(seen-lastReport>=32768){lastReport=seen;postMessage({type:'progress',phase:'candles',side,processed,total:Math.max(1,meta?.chunks||processed),ticksSeen:seen,totalTicks})}
    }
    processed++;
-   postMessage({type:'progress',phase:'candles',side,processed,total:Math.max(1,meta?.chunks||processed),ticksSeen:seen});
+   postMessage({type:'progress',phase:'candles',side,processed,total:Math.max(1,meta?.chunks||processed),ticksSeen:seen,totalTicks});
    if(stopped){resolve();return;}c.continue();
   };
   q.onerror=()=>reject(q.error);
