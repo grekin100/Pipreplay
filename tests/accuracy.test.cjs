@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const source=fs.readFileSync('worker.js','utf8')+'\nglobalThis.__test={parseTime,parseHeader,parsePrice,makeBucketizer,aggregate};';
-const context={Intl,Date,Math,Number,String,Array,Map,Set,Float64Array,NaN,Infinity,onmessage:null,postMessage(){}};
+const source=fs.readFileSync('worker.js','utf8')+'\nglobalThis.__test={parseTime,parseHeader,parsePrice,makeBucketizer,aggregate,stableSortTicks};';
+const context={Intl,Date,Math,Number,String,Array,Map,Set,Float64Array,NaN,Infinity,onmessage:null,postMessage(){},setTimeout};
 vm.createContext(context);vm.runInContext(source,context);
 const {parseTime,parseHeader,parsePrice,makeBucketizer,aggregate}=context.__test;
 const eq=(a,b,msg)=>assert.equal(a,b,msg);
@@ -28,3 +28,10 @@ for(const side of ['bid','ask'])for(const tf of ['1m','2m','3m','5m','15m','30m'
 const unsorted=[{t:3,b:1,seq:2},{t:1,b:2,seq:0},{t:2,b:3,seq:1}].sort((a,b)=>a.t-b.t||a.seq-b.seq);
 eq(unsorted.map(x=>x.t).join(','),'1,2,3','chronological ordering');
 console.log('PipReplay accuracy tests passed: timestamps, offsets, invalid values, DST boundaries, 2 sides × 11 timeframes, replay cutoff, and independent OHLC oracle.');
+(async()=>{
+ const input=[];for(let i=0;i<12000;i++){const t=(i*7919)%12000;input.push({t,b:i,seq:i})}
+ const sorted=await context.__test.stableSortTicks(input,'synthetic','bid',input.length);
+ assert.equal(sorted.length,input.length,'stable sort preserves every tick');
+ for(let i=1;i<sorted.length;i++){assert.ok(sorted[i-1].t<=sorted[i].t,'stable sort chronological order');if(sorted[i-1].t===sorted[i].t)assert.ok(sorted[i-1].seq<sorted[i].seq,'stable sort preserves duplicate-time source order')}
+ console.log('PipReplay out-of-order stable-sort test passed.');
+})().catch(e=>{console.error(e);process.exitCode=1});
