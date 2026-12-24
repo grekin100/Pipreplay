@@ -27,15 +27,21 @@ function nyOffset(ms){const p=nyParts(ms);return Date.UTC(p.year,p.month-1,p.day
 function nyWallToUtc(y,m,d,h=0,mi=0,reference=NaN){const wall=Date.UTC(y,m-1,d,h,mi),candidates=[wall+4*3600000,wall+5*3600000].filter(t=>{const p=nyParts(t);return p.year===y&&p.month===m&&p.day===d&&p.hour===h&&p.minute===mi});if(!candidates.length){let guess=wall+5*3600000;for(let i=0;i<4;i++)guess=wall-nyOffset(guess);return guess}if(Number.isFinite(reference)){const prior=candidates.filter(t=>t<=reference);if(prior.length)return Math.max(...prior);return Math.min(...candidates)}return candidates[0]}
 function makeBucketizer(tf){
  if(!TF[tf])throw Error('Unsupported timeframe '+tf);
- const intraday=['1m','2m','3m','5m','15m','30m','1h','4h'].includes(tf),w=TF[tf],starts=new Map();
- if(intraday){
+ const intraday=['1m','2m','3m','5m','15m','30m','1h','4h'].includes(tf),fastIntraday=intraday&&TF[tf]<=3600000,w=TF[tf],starts=new Map();
+ if(fastIntraday){
   return ms=>{
    const offset=nyOffsetForHour(ms),local=ms+offset;
    return Math.floor(local/w)*w-offset;
   };
  }
  return ms=>{
-  const p=nyParts(ms);let y=p.year,m=p.month,d=p.day,key;
+  const p=nyParts(ms);let y=p.year,m=p.month,d=p.day,h=p.hour,mi=p.minute;
+  if(intraday){
+   const local=Date.UTC(y,m-1,d,h,mi),startLocal=Math.floor(local/w)*w,dt=new Date(startLocal);
+   y=dt.getUTCFullYear();m=dt.getUTCMonth()+1;d=dt.getUTCDate();h=dt.getUTCHours();mi=dt.getUTCMinutes();
+   return nyWallToUtc(y,m,d,h,mi,ms);
+  }
+  let key;
   if(tf==='1d')key='d:'+y+'-'+m+'-'+d;
   else if(tf==='1w'){const day=new Date(Date.UTC(y,m-1,d)).getUTCDay(),back=(day+6)%7,dt=new Date(Date.UTC(y,m-1,d-back));y=dt.getUTCFullYear();m=dt.getUTCMonth()+1;d=dt.getUTCDate();key='w:'+y+'-'+m+'-'+d}
   else{d=1;key='mo:'+y+'-'+m}
