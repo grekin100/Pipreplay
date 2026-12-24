@@ -30,7 +30,7 @@ function parseTime(s){
 function parseCSVLine(line,delim){const out=[];let s='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'){if(q&&line[i+1]==='"'){s+='"';i++}else q=!q}else if(c===delim&&!q){out.push(s);s=''}else s+=c}out.push(s);return out}
 function detectDelimiter(line){for(const d of [',',';','\t'])if((line.match(new RegExp(d==='\t'?'\\t':d===';'?'\\;':',','g'))||[]).length>=1)return d;return ','}
 function parseHeader(h){const a=h.map(x=>x.trim().toLowerCase());const find=re=>a.findIndex(x=>re.test(x));return {time:find(/time|date|timestamp/),bid:find(/^bid$|bid price|^price$/),ask:find(/^ask$|ask price/)}}
-function parsePrice(value){const s=String(value??'').trim().replace(/,/g,'');if(!s||! /^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?$/i.test(s))return NaN;const n=Number(s);return Number.isFinite(n)&&n>0?n:NaN}
+function parsePrice(value){const s=String(value??'').trim().replace(/,/g,'');if(!s||! /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(s))return NaN;const n=Number(s);return Number.isFinite(n)&&n>0?n:NaN}
 async function put(store,value){return request(tx(store,'readwrite').put(value))}
 async function allDatasets(){return request(tx('datasets').getAll())}
 async function list(){postMessage({type:'datasets',datasets:await allDatasets()})}
