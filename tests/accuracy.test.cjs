@@ -19,6 +19,8 @@ eq(parsePrice(''),NaN,'blank price');
 eq(parsePrice('1,234.50'),1234.5,'thousands separator');
 eq(parsePrice('1.2.3'),NaN,'malformed price');
 eq(parseHeader(['Timestamp (UTC+2)','Bid','Ask']).offsetMinutes,120,'timezone offset detected from header');
+eq(parseHeader(['Timestamp','Bid','Ask']).offsetMinutes,null,'missing header timezone remains configurable');
+eq(parseTime('2026-06-01 14:30:00',-300),Date.UTC(2026,5,1,19,30),'user-selected UTC-5 fallback');
 const times=[Date.UTC(2026,2,8,6,59),Date.UTC(2026,2,8,7,1),Date.UTC(2026,10,1,5,59),Date.UTC(2026,10,1,6,1)];
 for(const tf of ['1m','2m','3m','5m','15m','30m','1h','4h','1d','1w','1mo'])for(const t of times)assert.ok(Number.isFinite(makeBucketizer(tf)(t)),tf+' DST bucket finite');
 function oracle(rows,tf,cutoff=Infinity){const bucket=makeBucketizer(tf),groups=new Map();for(const r of rows){if(r.t>cutoff)continue;const k=bucket(r.t);let x=groups.get(k);if(!x){x={time:k,open:r.b,high:r.b,low:r.b,close:r.b,count:1,firstTickTime:r.t,lastTickTime:r.t};groups.set(k,x)}else{x.high=Math.max(x.high,r.b);x.low=Math.min(x.low,r.b);x.close=r.b;x.count++;x.lastTickTime=r.t}}return [...groups.values()].sort((a,b)=>a.time-b.time)}
