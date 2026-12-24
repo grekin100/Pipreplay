@@ -57,18 +57,39 @@ while(offset<file.size){const buf=await file.slice(offset,Math.min(offset+4*1024
 carry+=decoder.decode();if(carry.trim()&&header){const c=parseCSVLine(carry,delim),t=parseTime(c[header.time],header.offsetMinutes??defaultOffsetMinutes),b=parsePrice(c[header.bid]),a=header.ask>=0?parsePrice(c[header.ask]):NaN;if(Number.isFinite(t)&&Number.isFinite(b)){minTime=Math.min(minTime,t);maxTime=Math.max(maxTime,t);chunk.push(t,b,Number.isFinite(a)?a:NaN);if(Number.isFinite(a))validAsk++;valid++}else bad++}await flush();meta.ticks=valid;meta.valid=valid;meta.askTicks=validAsk;meta.askAvailable=header.ask>=0&&validAsk>0;meta.timestampOffsetMinutes=header.offsetMinutes??defaultOffsetMinutes;meta.timestampSourceTimezone=header.offsetMinutes!==null?'CSV header UTC'+(header.offsetMinutes>0?'+':'')+(header.offsetMinutes/60):'import setting UTC'+(defaultOffsetMinutes>0?'+':'')+(defaultOffsetMinutes/60);meta.bad=bad;meta.outOfOrder=outOfOrder;meta.chunks=seq;meta.firstTime=Number.isFinite(minTime)?minTime:null;meta.lastTime=Number.isFinite(maxTime)?maxTime:null;await put('datasets',meta);postMessage({type:'imported',dataset:meta})}
 async function edgeTime(id,last,stride=2){let val=last?-Infinity:Infinity;await new Promise((resolve,reject)=>{const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id),last?'prev':'next');q.onsuccess=()=>{const c=q.result;if(!c)return resolve();const a=c.value.data;for(let i=0;i<a.length;i+=stride)val=last?Math.max(val,a[i]):Math.min(val,a[i]);c.continue()};q.onerror=()=>reject(q.error)});return Number.isFinite(val)?val:null}
 const tickCache=new Map(),tickLoadPromises=new Map();
+async function yieldWorker(){return new Promise(resolve=>setTimeout(resolve,0))}
+async function stableSortTicks(rows,id,side,total){
+ const n=rows.length;if(n<2)return rows;
+ let src=rows,dst=new Array(n),work=0;
+ for(let width=1;width<n;width*=2){
+  for(let left=0;left<n;left+=width*2){
+   const mid=Math.min(left+width,n),right=Math.min(left+width*2,n);let i=left,j=mid,k=left;
+   while(i<mid&&j<right){const a=src[i],b=src[j];if(a.t<b.t||(a.t===b.t&&a.seq<=b.seq))dst[k++]=src[i++];else dst[k++]=src[j++];work++}
+   while(i<mid){dst[k++]=src[i++];work++}while(j<right){dst[k++]=src[j++];work++}
+   if(work>=262144){postMessage({type:'progress',phase:'sortTicks',side,ticksSeen:Math.min(n,work),totalTicks:n,detail:'Ordering out-of-sequence ticks'});work=0;await yieldWorker()}
+  }
+  const swap=src;src=dst;dst=swap;
+  postMessage({type:'progress',phase:'sortTicks',side,ticksSeen:Math.min(n,width*2),totalTicks:n,detail:'Ordering out-of-sequence ticks'});
+  await yieldWorker();
+ }
+ return src;
+}
 async function readTicks(id,side='bid'){
  const key=id+'|'+side;if(tickCache.has(key))return tickCache.get(key);if(tickLoadPromises.has(key))return tickLoadPromises.get(key);
- const task=(async()=>{const meta=await request(tx('datasets').get(id)),stride=meta?.storageStride||2,rows=[];
- await new Promise((resolve,reject)=>{const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id));q.onsuccess=()=>{const cur=q.result;if(!cur)return resolve();const a=cur.value.data;for(let i=0;i<a.length;i+=stride){const t=a[i],bid= a[i+1],ask=stride===3?a[i+2]:NaN,price=side==='ask'?ask:bid;if(Number.isFinite(t)&&Number.isFinite(price))rows.push({t,b:price,seq:cur.value.seq*CHUNK+i/stride})}cur.continue()};q.onerror=()=>reject(q.error)});
- if((meta?.outOfOrder||0)>0)rows.sort((a,b)=>a.t-b.t||a.seq-b.seq);
- else {for(let i=1;i<rows.length;i++)if(rows[i].t<rows[i-1].t){rows.sort((a,b)=>a.t-b.t||a.seq-b.seq);break}}
- tickCache.set(key,rows);while(tickCache.size>2)tickCache.delete(tickCache.keys().next().value);return rows})();
+ const task=(async()=>{const meta=await request(tx('datasets').get(id)),stride=meta?.storageStride||2,rows=[],total=Math.max(1,meta?.ticks||0);let chunks=0,seen=0;
+ await new Promise((resolve,reject)=>{const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id));q.onsuccess=()=>{const cur=q.result;if(!cur)return resolve();const a=cur.value.data;for(let i=0;i<a.length;i+=stride){const t=a[i],bid=a[i+1],ask=stride===3?a[i+2]:NaN,price=side==='ask'?ask:bid;if(Number.isFinite(t)&&Number.isFinite(price))rows.push({t,b:price,seq:cur.value.seq*CHUNK+i/stride});seen++}chunks++;postMessage({type:'progress',phase:'readTicks',side,ticksSeen:seen,totalTicks:total,detail:'Reading stored tick chunks'});cur.continue()};q.onerror=()=>reject(q.error)});
+ let ordered=rows;
+ if((meta?.outOfOrder||0)>0){postMessage({type:'progress',phase:'sortTicks',side,ticksSeen:0,totalTicks:Math.max(1,rows.length),detail:'Ordering out-of-sequence ticks'});ordered=await stableSortTicks(rows,id,side,rows.length)}
+ tickCache.set(key,ordered);while(tickCache.size>2)tickCache.delete(tickCache.keys().next().value);return ordered})();
  tickLoadPromises.set(key,task);try{return await task}finally{tickLoadPromises.delete(key)}
 }
 function aggregate(rows,tf,cutoff=Infinity){const bucket=makeBucketizer(tf),out=[];let cur=null;for(const r of rows){if(r.t>cutoff)break;const start=bucket(r.t);if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:r.b,high:r.b,low:r.b,close:r.b,count:1,firstTickTime:r.t,lastTickTime:r.t}}else{cur.high=Math.max(cur.high,r.b);cur.low=Math.min(cur.low,r.b);cur.close=r.b;cur.count++;cur.lastTickTime=r.t}}if(cur)out.push(cur);return out}
 async function aggregateStored(id,tf,cutoff,side,meta){
- if((meta?.outOfOrder||0)>0)return aggregate(await readTicks(id,side),tf,cutoff);
+ if((meta?.outOfOrder||0)>0){
+  const rows=await readTicks(id,side),bucket=makeBucketizer(tf),out=[];let cur=null,seen=0;
+  for(const r of rows){if(r.t>cutoff)break;const start=bucket(r.t);if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:r.b,high:r.b,low:r.b,close:r.b,count:1,firstTickTime:r.t,lastTickTime:r.t}}else{cur.high=Math.max(cur.high,r.b);cur.low=Math.min(cur.low,r.b);cur.close=r.b;cur.count++;cur.lastTickTime=r.t}if(++seen%32768===0){postMessage({type:'progress',phase:'aggregateTicks',side,ticksSeen:seen,totalTicks:rows.length,detail:'Building candles from ordered ticks'});await yieldWorker()}}
+  if(cur)out.push(cur);return out;
+ }
  const bucket=makeBucketizer(tf),out=[];let cur=null,processed=0,seen=0,lastReport=0;
  const stride=meta?.storageStride||2,priceIndex=side==='ask'&&stride===3?2:1,totalTicks=Math.max(1,meta?.ticks||0);
  await new Promise((resolve,reject)=>{
