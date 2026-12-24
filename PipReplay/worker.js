@@ -8,39 +8,37 @@ function tx(store,mode='readonly'){return db.transaction(store,mode).objectStore
 function request(q){return new Promise((r,j)=>{q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)})}
 const nyFormatter=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const nyHourOffsetCache=new Map();
-function nyParts(ms){
+function nyOffsetForHour(ms){
  const hourKey=Math.floor(ms/3600000);
  let offset=nyHourOffsetCache.get(hourKey);
  if(offset===undefined){
-  const p={};for(const x of nyFormatter.formatToParts(new Date(ms)))if(x.type!=='literal')p[x.type]=+x.value;
-  offset=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(ms/1000)*1000;
+  const p={};for(const x of nyFormatter.formatToParts(new Date(hourKey*3600000)))if(x.type!=='literal')p[x.type]=+x.value;
+  offset=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-hourKey*3600000;
   nyHourOffsetCache.set(hourKey,offset);
   if(nyHourOffsetCache.size>4096)nyHourOffsetCache.delete(nyHourOffsetCache.keys().next().value);
  }
- const d=new Date(ms+offset);
+ return offset;
+}
+function nyParts(ms){
+ const offset=nyOffsetForHour(ms),d=new Date(ms+offset);
  return {year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate(),hour:d.getUTCHours(),minute:d.getUTCMinutes(),second:d.getUTCSeconds()};
 }
 function nyOffset(ms){const p=nyParts(ms);return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(ms/1000)*1000}
 function nyWallToUtc(y,m,d,h=0,mi=0,reference=NaN){const wall=Date.UTC(y,m-1,d,h,mi),candidates=[wall+4*3600000,wall+5*3600000].filter(t=>{const p=nyParts(t);return p.year===y&&p.month===m&&p.day===d&&p.hour===h&&p.minute===mi});if(!candidates.length){let guess=wall+5*3600000;for(let i=0;i<4;i++)guess=wall-nyOffset(guess);return guess}if(Number.isFinite(reference)){const prior=candidates.filter(t=>t<=reference);if(prior.length)return Math.max(...prior);return Math.min(...candidates)}return candidates[0]}
 function makeBucketizer(tf){
  if(!TF[tf])throw Error('Unsupported timeframe '+tf);
- const intraday=['1m','2m','3m','5m','15m','30m','1h','4h'].includes(tf),w=TF[tf],starts=new Map(),offsetSensitive=intraday&&w<=3600000;
+ const intraday=['1m','2m','3m','5m','15m','30m','1h','4h'].includes(tf),w=TF[tf],starts=new Map();
+ if(intraday){
+  return ms=>{
+   const offset=nyOffsetForHour(ms),local=ms+offset;
+   return Math.floor(local/w)*w-offset;
+  };
+ }
  return ms=>{
-  const p=nyParts(ms);
-  let y=p.year,m=p.month,d=p.day,h=p.hour,mi=p.minute;
-  if(intraday){
-   const local=Date.UTC(y,m-1,d,h,mi),startLocal=Math.floor(local/w)*w,dt=new Date(startLocal);
-   y=dt.getUTCFullYear();m=dt.getUTCMonth()+1;d=dt.getUTCDate();h=dt.getUTCHours();mi=dt.getUTCMinutes();
-   const offset=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second,((ms%1000)+1000)%1000)-ms;
-   const key=offsetSensitive?startLocal+'|'+offset:String(startLocal);
-   let start=starts.get(key);
-   if(start===undefined){start=nyWallToUtc(y,m,d,h,mi,ms);starts.set(key,start);if(starts.size>8192)starts.delete(starts.keys().next().value)}
-   return start;
-  }
-  let key;
+  const p=nyParts(ms);let y=p.year,m=p.month,d=p.day,key;
   if(tf==='1d')key='d:'+y+'-'+m+'-'+d;
   else if(tf==='1w'){const day=new Date(Date.UTC(y,m-1,d)).getUTCDay(),back=(day+6)%7,dt=new Date(Date.UTC(y,m-1,d-back));y=dt.getUTCFullYear();m=dt.getUTCMonth()+1;d=dt.getUTCDate();key='w:'+y+'-'+m+'-'+d}
-  else {d=1;key='mo:'+y+'-'+m}
+  else{d=1;key='mo:'+y+'-'+m}
   let start=starts.get(key);
   if(start===undefined){start=nyWallToUtc(y,m,d);starts.set(key,start);if(starts.size>8192)starts.delete(starts.keys().next().value)}
   return start;
