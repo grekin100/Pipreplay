@@ -1,6 +1,6 @@
 /* PipReplay data engine — local-first tick storage and New York candle aggregation. */
 'use strict';
-const DB_NAME='PipReplayDB', DB_VERSION=2, CHUNK=262144;
+const DB_NAME='PipReplayDB', DB_VERSION=2, CHUNK=32768;
 const TF={ '1m':60000,'2m':120000,'3m':180000,'5m':300000,'15m':900000,'30m':1800000,'1h':3600000,'4h':14400000,'1d':86400000,'1w':604800000,'1mo':2592000000 };
 let db;
 function openDB(){return new Promise((resolve,reject)=>{const q=indexedDB.open(DB_NAME,DB_VERSION);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('datasets'))d.createObjectStore('datasets',{keyPath:'id'});if(!d.objectStoreNames.contains('ticks')){const s=d.createObjectStore('ticks',{keyPath:['datasetId','seq']});s.createIndex('datasetId','datasetId')}if(!d.objectStoreNames.contains('candles')){const s=d.createObjectStore('candles',{keyPath:['datasetId','tf','seq']});s.createIndex('datasetTf',['datasetId','tf'])}};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)})}
@@ -22,7 +22,30 @@ function nyParts(ms){
 }
 function nyOffset(ms){const p=nyParts(ms);return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(ms/1000)*1000}
 function nyWallToUtc(y,m,d,h=0,mi=0,reference=NaN){const wall=Date.UTC(y,m-1,d,h,mi),candidates=[wall+4*3600000,wall+5*3600000].filter(t=>{const p=nyParts(t);return p.year===y&&p.month===m&&p.day===d&&p.hour===h&&p.minute===mi});if(!candidates.length){let guess=wall+5*3600000;for(let i=0;i<4;i++)guess=wall-nyOffset(guess);return guess}if(Number.isFinite(reference)){const prior=candidates.filter(t=>t<=reference);if(prior.length)return Math.max(...prior);return Math.min(...candidates)}return candidates[0]}
-function makeBucketizer(tf){if(!TF[tf])throw Error('Unsupported timeframe '+tf);const intraday=['1m','2m','3m','5m','15m','30m','1h','4h'].includes(tf),w=TF[tf];return ms=>{const p=nyParts(ms);if(intraday){const local=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute);const step=w;const startLocal=Math.floor(local/step)*step;const d=new Date(startLocal);return nyWallToUtc(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate(),d.getUTCHours(),d.getUTCMinutes(),ms)}if(tf==='1d')return nyWallToUtc(p.year,p.month,p.day);if(tf==='1w'){const day=new Date(Date.UTC(p.year,p.month-1,p.day)).getUTCDay();const back=(day+6)%7;const d=new Date(Date.UTC(p.year,p.month-1,p.day-back));return nyWallToUtc(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate())}return nyWallToUtc(p.year,p.month,1)}}
+function makeBucketizer(tf){
+ if(!TF[tf])throw Error('Unsupported timeframe '+tf);
+ const intraday=['1m','2m','3m','5m','15m','30m','1h','4h'].includes(tf),w=TF[tf],starts=new Map(),offsetSensitive=intraday&&w<=3600000;
+ return ms=>{
+  const p=nyParts(ms);
+  let y=p.year,m=p.month,d=p.day,h=p.hour,mi=p.minute;
+  if(intraday){
+   const local=Date.UTC(y,m-1,d,h,mi),startLocal=Math.floor(local/w)*w,dt=new Date(startLocal);
+   y=dt.getUTCFullYear();m=dt.getUTCMonth()+1;d=dt.getUTCDate();h=dt.getUTCHours();mi=dt.getUTCMinutes();
+   const offset=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second,((ms%1000)+1000)%1000)-ms;
+   const key=offsetSensitive?startLocal+'|'+offset:String(startLocal);
+   let start=starts.get(key);
+   if(start===undefined){start=nyWallToUtc(y,m,d,h,mi,ms);starts.set(key,start);if(starts.size>8192)starts.delete(starts.keys().next().value)}
+   return start;
+  }
+  let key;
+  if(tf==='1d')key='d:'+y+'-'+m+'-'+d;
+  else if(tf==='1w'){const day=new Date(Date.UTC(y,m-1,d)).getUTCDay(),back=(day+6)%7,dt=new Date(Date.UTC(y,m-1,d-back));y=dt.getUTCFullYear();m=dt.getUTCMonth()+1;d=dt.getUTCDate();key='w:'+y+'-'+m+'-'+d}
+  else {d=1;key='mo:'+y+'-'+m}
+  let start=starts.get(key);
+  if(start===undefined){start=nyWallToUtc(y,m,d);starts.set(key,start);if(starts.size>8192)starts.delete(starts.keys().next().value)}
+  return start;
+ };
+}
 function parseTime(s,defaultOffsetMinutes=0){
  const v=String(s??'').trim();if(!v)return NaN;
  if(/^\d{10}(?:\.\d+)?$/.test(v))return Math.round(Number(v)*1000);
@@ -95,35 +118,31 @@ async function aggregateDescendingStored(id,tf,cutoff,side,meta){
  if(cur)out.push(cur);return out;
 }
 async function aggregateStored(id,tf,cutoff,side,meta){
+ const out=[];let cur=null,seen=0,lastReport=0;
+ const stride=meta?.storageStride||2,priceIndex=side==='ask'&&stride===3?2:1,totalTicks=Math.max(1,meta?.ticks||0),bucket=makeBucketizer(tf);
+ const add=(t,p)=>{if(!Number.isFinite(t)||!Number.isFinite(p))return;const start=bucket(t);if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:p,high:p,low:p,close:p,count:1,firstTickTime:t,lastTickTime:t}}else{cur.high=Math.max(cur.high,p);cur.low=Math.min(cur.low,p);cur.close=p;cur.count++;cur.lastTickTime=t}};
  if((meta?.outOfOrder||0)>0){
-  if(await isDescendingStored(id,meta,side))return aggregateDescendingStored(id,tf,cutoff,side,meta);
-  const rows=await readTicks(id,side),bucket=makeBucketizer(tf),out=[];let cur=null,seen=0;
-  for(const r of rows){if(r.t>cutoff)break;const start=bucket(r.t);if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:r.b,high:r.b,low:r.b,close:r.b,count:1,firstTickTime:r.t,lastTickTime:r.t}}else{cur.high=Math.max(cur.high,r.b);cur.low=Math.min(cur.low,r.b);cur.close=r.b;cur.count++;cur.lastTickTime=r.t}if(++seen%32768===0){postMessage({type:'progress',phase:'aggregateTicks',side,ticksSeen:seen,totalTicks:rows.length,detail:'Building candles from ordered ticks'});await yieldWorker()}}
-  if(cur)out.push(cur);return out;
- }
- const bucket=makeBucketizer(tf),out=[];let cur=null,processed=0,seen=0,lastReport=0;
- const stride=meta?.storageStride||2,priceIndex=side==='ask'&&stride===3?2:1,totalTicks=Math.max(1,meta?.ticks||0);
- await new Promise((resolve,reject)=>{
-  const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id));
-  q.onsuccess=()=>{
-   const c=q.result;if(!c){resolve();return}
-   const a=c.value.data;let stopped=false;
-   for(let i=0;i<a.length;i+=stride){
-    const t=a[i],p=a[i+priceIndex];seen++;
-    if(t>cutoff){stopped=true;break;}
-    if(!Number.isFinite(t)||!Number.isFinite(p))continue;
-    const start=bucket(t);
-    if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:p,high:p,low:p,close:p,count:1,firstTickTime:t,lastTickTime:t}}
-    else{cur.high=Math.max(cur.high,p);cur.low=Math.min(cur.low,p);cur.close=p;cur.count++;cur.lastTickTime=t}
-    if(seen-lastReport>=32768){lastReport=seen;postMessage({type:'progress',phase:'candles',side,processed,total:Math.max(1,meta?.chunks||processed),ticksSeen:seen,totalTicks})}
+  const rows=await readTicks(id,side),ordered=rows;
+  for(let i=0;i<ordered.length;i++){const r=ordered[i];if(r.t>cutoff)break;add(r.t,r.b);seen++;if(seen-lastReport>=32768){lastReport=seen;postMessage({type:'progress',phase:'candles',side,ticksSeen:seen,totalTicks,detail:'Aggregating ordered source ticks'});await yieldWorker()}}
+ }else{
+  const chunks=meta?.chunks||0;
+  for(let seq=0;seq<chunks;seq++){
+   const record=await request(tx('ticks').get([id,seq]));
+   if(!record?.data)continue;
+   const data=record.data;
+   for(let i=0;i<data.length;i+=stride){
+    const t=data[i],p=data[i+priceIndex];seen++;
+    if(t>cutoff){seq=chunks;break}
+    add(t,p);
+    if(seen-lastReport>=32768){lastReport=seen;postMessage({type:'progress',phase:'candles',side,ticksSeen:seen,totalTicks,detail:'Aggregating source ticks'});await yieldWorker()}
    }
-   processed++;
-   postMessage({type:'progress',phase:'candles',side,processed,total:Math.max(1,meta?.chunks||processed),ticksSeen:seen,totalTicks});
-   if(stopped){resolve();return;}c.continue();
-  };
-  q.onerror=()=>reject(q.error);
- });
- if(cur)out.push(cur);return out;
+   postMessage({type:'progress',phase:'candles',side,ticksSeen:Math.min(seen,totalTicks),totalTicks,detail:'Aggregating source ticks'});
+   await yieldWorker();
+  }
+ }
+ if(cur)out.push(cur);
+ postMessage({type:'progress',phase:'candles',side,ticksSeen:Math.min(seen,totalTicks),totalTicks,detail:'Finalizing candle series'});
+ return out;
 }
 async function candles(id,tf,cutoff,requestId,side='bid'){const meta=await request(tx('datasets').get(id));if(side==='ask'&&!meta?.askAvailable)throw Error('This dataset has no valid Ask tick data. Import a CSV containing Timestamp, Bid and Ask columns.');const data=await aggregateStored(id,tf,cutoff==null?Infinity:cutoff,side,meta);postMessage({type:'candles',datasetId:id,tf,side,candles:data,cutoff:cutoff??null,requestId:requestId??null})}
 async function handle(m){try{if(m.type==='init'){db=await openDB();postMessage({type:'ready'})}else if(!db)throw Error('Database is not ready');else if(m.type==='list')await list();else if(m.type==='import')await importFile(m.file,m.datasetId,m.timestampOffsetMinutes??0);else if(m.type==='candles')await candles(m.datasetId,m.tf,m.cutoff,m.requestId,m.side||'bid');else if(m.type==='delete')await deleteDataset(m.datasetId);else if(m.type==='load'){const datasets=await allDatasets();const dataset=datasets.find(x=>x.id===m.datasetId);postMessage({type:'loaded',dataset})}}catch(e){postMessage({type:'error',message:e.message||String(e),request:m.type})}}
