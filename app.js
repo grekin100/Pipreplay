@@ -14,10 +14,11 @@ function resize(){let r=c.getBoundingClientRect(),d=Math.min(3,devicePixelRatio|
 function geom(){const r=c.getBoundingClientRect(),W=r.width,H=r.height,L=12,AX=76,GAP=Math.max(78,Math.min(112,W*.14)),T=16,B=30,plotRight=Math.max(L+80,W-AX-GAP),plotBottom=H-B;return{W,H,L,AX,GAP,T,B,plotRight,plotBottom,PW:plotRight-L,PH:plotBottom-T,axisX:W-AX}}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
 function tfDuration(){return({'1m':60000,'2m':120000,'3m':180000,'5m':300000,'15m':900000,'30m':1800000,'1h':3600000,'4h':14400000,'1d':86400000,'1w':604800000,'1mo':2592000000}[tf]||60000)}
-function timeToIndex(time){if(!bars.length)return 0;let lo=0,hi=bars.length;while(lo<hi){const mid=(lo+hi)>>1;if(bars[mid].time<=time)lo=mid+1;else hi=mid}const i=Math.max(0,lo-1),base=bars[i].time,duration=tfDuration();return clamp(i+(time-base)/duration,0,bars.length-1)}
+function durationAt(i){const nominal=tfDuration(),next=bars[i+1]?.time,delta=next==null?nominal:next-bars[i].time;return delta>=nominal*.8&&delta<=nominal*1.2?delta:nominal}
+function timeToIndex(time){if(!bars.length)return 0;let lo=0,hi=bars.length;while(lo<hi){const mid=(lo+hi)>>1;if(bars[mid].time<=time)lo=mid+1;else hi=mid}const i=Math.max(0,lo-1),base=bars[i].time;return clamp(i+(time-base)/durationAt(i),0,bars.length-1)}
 function xForTime(time,z){const i=timeToIndex(time)-view.start,slots=Math.max(1,Math.min(view.count,bars.length-view.start));return z.L+(i+.5)*(z.PW/slots)}
 function yForPrice(price,z,lo,hi){return z.T+(hi-price)/(hi-lo)*z.PH}
-function anchorAtPoint(p,z,lo,hi){const slots=Math.max(1,Math.min(view.count,bars.length-view.start)),slotW=z.PW/slots,raw=clamp(view.start+(p.x-z.L)/slotW-.5,0,bars.length-1),i=Math.floor(raw),fraction=raw-i;return{time:bars[i].time+fraction*tfDuration(),price:hi-(p.y-z.T)/z.PH*(hi-lo)}}
+function anchorAtPoint(p,z,lo,hi){const slots=Math.max(1,Math.min(view.count,bars.length-view.start)),slotW=z.PW/slots,raw=clamp(view.start+(p.x-z.L)/slotW-.5,0,bars.length-1),i=Math.floor(raw),fraction=raw-i;return{time:bars[i].time+fraction*durationAt(i),price:hi-(p.y-z.T)/z.PH*(hi-lo)}}
 function loadDrawings(){marks=[];if(!db)return;try{const saved=JSON.parse(localStorage.getItem('pip-drawings:'+db.id)||'[]');if(Array.isArray(saved))marks=saved.filter(m=>m&&m.a&&m.b&&Number.isFinite(m.a.time)&&Number.isFinite(m.a.price)&&Number.isFinite(m.b.time)&&Number.isFinite(m.b.price))}catch(_){}}
 function saveDrawings(){if(!db)return;try{localStorage.setItem('pip-drawings:'+db.id,JSON.stringify(marks))}catch(_){}}
 
