@@ -126,28 +126,35 @@ async function aggregateStored(id,tf,cutoff,side,meta){
  const stride=meta?.storageStride||2,priceIndex=side==='ask'&&stride===3?2:1,totalTicks=Math.max(1,meta?.ticks||0),bucket=makeBucketizer(tf);
  const add=(t,p)=>{if(!Number.isFinite(t)||!Number.isFinite(p))return;const start=bucket(t);if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:p,high:p,low:p,close:p,count:1,firstTickTime:t,lastTickTime:t}}else{cur.high=Math.max(cur.high,p);cur.low=Math.min(cur.low,p);cur.close=p;cur.count++;cur.lastTickTime=t}};
  if((meta?.outOfOrder||0)>0){
-  const rows=await readTicks(id,side),ordered=rows;
-  for(let i=0;i<ordered.length;i++){const r=ordered[i];if(r.t>cutoff)break;add(r.t,r.b);seen++;if(seen-lastReport>=32768){lastReport=seen;postMessage({type:'progress',phase:'candles',side,ticksSeen:seen,totalTicks,detail:'Aggregating ordered source ticks'});await yieldWorker()}}
+  const rows=await readTicks(id,side);
+  for(let i=0;i<rows.length;i++){const r=rows[i];if(r.t>cutoff)break;add(r.t,r.b);seen++;if(seen-lastReport>=32768){lastReport=seen;postMessage({type:'progress',phase:'candles',side,ticksSeen:seen,totalTicks,detail:'Aggregating ordered source ticks'});await yieldWorker()}}
  }else{
-  const chunks=meta?.chunks||0;
-  for(let seq=0;seq<chunks;seq++){
-   const record=await request(tx('ticks').get([id,seq]));
-   if(!record?.data)continue;
-   const data=record.data;
-   for(let i=0;i<data.length;i+=stride){
-    const t=data[i],p=data[i+priceIndex];seen++;
-    if(t>cutoff){seq=chunks;break}
-    add(t,p);
-    if(seen-lastReport>=32768){lastReport=seen;postMessage({type:'progress',phase:'candles',side,ticksSeen:seen,totalTicks,detail:'Aggregating source ticks'});await yieldWorker()}
-   }
-   postMessage({type:'progress',phase:'candles',side,ticksSeen:Math.min(seen,totalTicks),totalTicks,detail:'Aggregating source ticks'});
-   await yieldWorker();
-  }
+  // One IndexedDB cursor/transaction replaces one database request per chunk.
+  // Each cursor record is processed in memory, in source sequence order.
+  await new Promise((resolve,reject)=>{
+   const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id),'next');
+   q.onsuccess=()=>{
+    const c=q.result;
+    if(!c){resolve();return}
+    const data=c.value.data;
+    for(let i=0;i<data.length;i+=stride){
+     const t=data[i];
+     if(t>cutoff){resolve();return}
+     add(t,data[i+priceIndex]);seen++;
+    }
+    if(seen-lastReport>=32768||seen>=totalTicks){
+     lastReport=seen;
+     postMessage({type:'progress',phase:'candles',side,ticksSeen:Math.min(seen,totalTicks),totalTicks,detail:'Aggregating source ticks'});
+    }
+    c.continue();
+   };
+   q.onerror=()=>reject(q.error);
+  });
  }
  if(cur)out.push(cur);
  postMessage({type:'progress',phase:'candles',side,ticksSeen:Math.min(seen,totalTicks),totalTicks,detail:'Finalizing candle series'});
  return out;
 }
 async function candles(id,tf,cutoff,requestId,side='bid'){const meta=await request(tx('datasets').get(id));if(side==='ask'&&!meta?.askAvailable)throw Error('This dataset has no valid Ask tick data. Import a CSV containing Timestamp, Bid and Ask columns.');const data=await aggregateStored(id,tf,cutoff==null?Infinity:cutoff,side,meta);postMessage({type:'candles',datasetId:id,tf,side,candles:data,cutoff:cutoff??null,requestId:requestId??null})}
-async function handle(m){try{if(m.type==='init'){db=await openDB();postMessage({type:'ready',engineVersion:'tick-stream-v23'})}else if(!db)throw Error('Database is not ready');else if(m.type==='list')await list();else if(m.type==='import')await importFile(m.file,m.datasetId,m.timestampOffsetMinutes??0);else if(m.type==='candles')await candles(m.datasetId,m.tf,m.cutoff,m.requestId,m.side||'bid');else if(m.type==='delete')await deleteDataset(m.datasetId);else if(m.type==='load'){const datasets=await allDatasets();const dataset=datasets.find(x=>x.id===m.datasetId);postMessage({type:'loaded',dataset})}}catch(e){postMessage({type:'error',message:e.message||String(e),request:m.type})}}
+async function handle(m){try{if(m.type==='init'){db=await openDB();postMessage({type:'ready',engineVersion:'tick-stream-v24'})}else if(!db)throw Error('Database is not ready');else if(m.type==='list')await list();else if(m.type==='import')await importFile(m.file,m.datasetId,m.timestampOffsetMinutes??0);else if(m.type==='candles')await candles(m.datasetId,m.tf,m.cutoff,m.requestId,m.side||'bid');else if(m.type==='delete')await deleteDataset(m.datasetId);else if(m.type==='load'){const datasets=await allDatasets();const dataset=datasets.find(x=>x.id===m.datasetId);postMessage({type:'loaded',dataset})}}catch(e){postMessage({type:'error',message:e.message||String(e),request:m.type})}}
 onmessage=e=>handle(e.data);
