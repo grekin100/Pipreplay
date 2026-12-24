@@ -54,6 +54,31 @@ async function readTicks(id,side='bid'){
  tickLoadPromises.set(key,task);try{return await task}finally{tickLoadPromises.delete(key)}
 }
 function aggregate(rows,tf,cutoff=Infinity){const bucket=makeBucketizer(tf),out=[];let cur=null;for(const r of rows){if(r.t>cutoff)break;const start=bucket(r.t);if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:r.b,high:r.b,low:r.b,close:r.b,count:1,firstTickTime:r.t,lastTickTime:r.t}}else{cur.high=Math.max(cur.high,r.b);cur.low=Math.min(cur.low,r.b);cur.close=r.b;cur.count++;cur.lastTickTime=r.t}}if(cur)out.push(cur);return out}
-async function candles(id,tf,cutoff,requestId,side='bid'){const meta=await request(tx('datasets').get(id));if(side==='ask'&&!meta?.askAvailable)throw Error('This dataset has no valid Ask tick data. Import a CSV containing Timestamp, Bid and Ask columns.');const rows=await readTicks(id,side);const data=aggregate(rows,tf,cutoff==null?Infinity:cutoff);postMessage({type:'candles',datasetId:id,tf,side,candles:data,cutoff:cutoff??null,requestId:requestId??null})}
+async function aggregateStored(id,tf,cutoff,side,meta){
+ if((meta?.outOfOrder||0)>0)return aggregate(await readTicks(id,side),tf,cutoff);
+ const bucket=makeBucketizer(tf),out=[];let cur=null,processed=0,seen=0;
+ const stride=meta?.storageStride||2,priceIndex=side==='ask'&&stride===3?2:1;
+ await new Promise((resolve,reject)=>{
+  const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id));
+  q.onsuccess=()=>{
+   const c=q.result;if(!c){resolve();return}
+   const a=c.value.data;
+   for(let i=0;i<a.length;i+=stride){
+    const t=a[i],p=a[i+priceIndex];seen++;
+    if(t>cutoff)break;
+    if(!Number.isFinite(t)||!Number.isFinite(p))continue;
+    const start=bucket(t);
+    if(!cur||cur.time!==start){if(cur)out.push(cur);cur={time:start,open:p,high:p,low:p,close:p,count:1,firstTickTime:t,lastTickTime:t}}
+    else{cur.high=Math.max(cur.high,p);cur.low=Math.min(cur.low,p);cur.close=p;cur.count++;cur.lastTickTime=t}
+   }
+   processed++;
+   postMessage({type:'progress',phase:'candles',side,processed,total:Math.max(1,meta?.chunks||processed),ticksSeen:seen});
+   c.continue();
+  };
+  q.onerror=()=>reject(q.error);
+ });
+ if(cur)out.push(cur);return out;
+}
+async function candles(id,tf,cutoff,requestId,side='bid'){const meta=await request(tx('datasets').get(id));if(side==='ask'&&!meta?.askAvailable)throw Error('This dataset has no valid Ask tick data. Import a CSV containing Timestamp, Bid and Ask columns.');const data=await aggregateStored(id,tf,cutoff==null?Infinity:cutoff,side,meta);postMessage({type:'candles',datasetId:id,tf,side,candles:data,cutoff:cutoff??null,requestId:requestId??null})}
 async function handle(m){try{if(m.type==='init'){db=await openDB();postMessage({type:'ready'})}else if(!db)throw Error('Database is not ready');else if(m.type==='list')await list();else if(m.type==='import')await importFile(m.file,m.datasetId,m.timestampOffsetMinutes??0);else if(m.type==='candles')await candles(m.datasetId,m.tf,m.cutoff,m.requestId,m.side||'bid');else if(m.type==='delete')await deleteDataset(m.datasetId);else if(m.type==='load'){const datasets=await allDatasets();const dataset=datasets.find(x=>x.id===m.datasetId);postMessage({type:'loaded',dataset})}}catch(e){postMessage({type:'error',message:e.message||String(e),request:m.type})}}
 onmessage=e=>handle(e.data);
