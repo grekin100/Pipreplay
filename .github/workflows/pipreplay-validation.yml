@@ -19,6 +19,8 @@ jobs:
           for file in app.js worker.js sw.js PipReplay/app.js PipReplay/worker.js PipReplay/sw.js; do
             node --check "$file"
           done
+      - name: Run independent timestamp and OHLC regression tests
+        run: node tests/accuracy.test.cjs
       - name: Ensure both deployment roots stay identical
         run: |
           for file in app.js worker.js index.html styles.css sw.js manifest.webmanifest; do
