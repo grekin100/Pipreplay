@@ -31,7 +31,7 @@ const workerSource=fs.readFileSync('worker.js','utf8');
 const aggregateBody=workerSource.slice(workerSource.indexOf('async function aggregateStored('),workerSource.indexOf('async function candles('));
 assert.match(aggregateBody,/\.index\('datasetId'\)\.openCursor/,'ordered aggregation uses one IndexedDB cursor');
 assert.doesNotMatch(aggregateBody,/tx\('ticks'\)\.get\(/,'ordered aggregation avoids per-chunk IndexedDB get requests');
-assert.match(workerSource,/engineVersion:'tick-stream-v24'/,'optimized worker version marker');
+assert.match(workerSource,/engineVersion:'tick-stream-v25'/,'optimized worker version marker');
 console.log('PipReplay accuracy tests passed: timestamps, offsets, invalid values, DST boundaries, 2 sides × 11 timeframes, replay cutoff, and independent OHLC oracle.');
 (async()=>{
  const input=[];for(let i=0;i<12000;i++){const t=(i*7919)%12000;input.push({t,b:i,seq:i})}
