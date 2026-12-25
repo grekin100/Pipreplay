@@ -124,3 +124,41 @@ canvas{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 @media(max-width:760px){.price-side{height:31px;min-width:59px;padding:4px 6px;font-size:12px}}
 
 .timezone-choice{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted,#778392)}.timezone-choice input{width:72px;min-width:72px;padding:7px;border:1px solid var(--border,#d9e0e8);border-radius:7px;background:var(--panel,#fff);color:inherit}
+
+/* Fullscreen chart: keep the replay transport attached to the chart surface. */
+.fullscreen-replay-dock{display:none;flex:0 0 auto;align-items:center;gap:10px;padding:8px 12px;background:var(--chart);border-top:1px solid var(--grid);color:var(--text);min-width:0}
+#chartcard:fullscreen .fullscreen-replay-dock,#chartcard.expanded-fallback .fullscreen-replay-dock{display:flex}
+.fullscreen-replay-dock .replayrow{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+.fullscreen-replay-dock #replayRange{flex:1 1 140px;width:auto;min-width:90px;margin:0}
+.fullscreen-replay-dock .rangefoot{display:flex;gap:10px;justify-content:space-between;flex:0 1 auto;white-space:nowrap;font-size:10px;color:var(--muted)}
+.fullscreen-replay-dock .speedlabel{white-space:nowrap}
+#chartcard:fullscreen,#chartcard.expanded-fallback{height:100vh;height:100dvh;max-height:100dvh}
+#chartcard:fullscreen .charthead,#chartcard.expanded-fallback .charthead{padding:8px 12px;gap:8px}
+#chartcard:fullscreen .charttools,#chartcard.expanded-fallback .charttools{max-width:none}
+#chartcard:fullscreen .timebar,#chartcard.expanded-fallback .timebar{min-height:38px;padding:3px 10px}
+#chartcard:fullscreen .timeframes,#chartcard.expanded-fallback .timeframes{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;min-width:0}
+#chartcard:fullscreen .chartwrap,#chartcard.expanded-fallback .chartwrap{height:auto;min-height:0;flex:1 1 auto}
+#chartcard:fullscreen .chartfoot,#chartcard.expanded-fallback .chartfoot{min-height:32px;padding:5px 10px}
+#chartcard:fullscreen .fullscreen-replay-dock,#chartcard.expanded-fallback .fullscreen-replay-dock{flex-wrap:wrap}
+@media(max-width:760px){
+ .fullscreen-replay-dock{padding:7px 9px;gap:7px}
+ .fullscreen-replay-dock .replayrow{gap:5px}
+ .fullscreen-replay-dock .control,.fullscreen-replay-dock .play{min-height:34px;padding:7px 9px;font-size:12px}
+ .fullscreen-replay-dock .play{min-width:70px}
+ .fullscreen-replay-dock .speedlabel{font-size:10px}
+ .fullscreen-replay-dock #replayRange{flex-basis:100%;order:2}
+ .fullscreen-replay-dock .rangefoot{flex:1 1 100%;order:3}
+}
+@media(max-width:760px) and (orientation:landscape){
+ #chartcard:fullscreen .charthead,#chartcard.expanded-fallback .charthead{padding:4px 8px;min-height:40px}
+ #chartcard:fullscreen .charthead strong,#chartcard.expanded-fallback .charthead strong{font-size:13px}
+ #chartcard:fullscreen .tool,#chartcard.expanded-fallback .tool{height:28px;min-width:28px;padding:4px 6px}
+ #chartcard:fullscreen .timebar,#chartcard.expanded-fallback .timebar{min-height:32px;padding:2px 7px}
+ #chartcard:fullscreen .timeframes button,#chartcard.expanded-fallback .timeframes button{padding:4px 7px;font-size:11px}
+ #chartcard:fullscreen .chartfoot,#chartcard.expanded-fallback .chartfoot{min-height:25px;padding:3px 8px}
+ #chartcard:fullscreen .fullscreen-replay-dock,#chartcard.expanded-fallback .fullscreen-replay-dock{padding:4px 8px;gap:6px;flex-wrap:nowrap}
+ #chartcard:fullscreen .fullscreen-replay-dock .replayrow,#chartcard.expanded-fallback .fullscreen-replay-dock .replayrow{gap:5px;flex-wrap:nowrap}
+ #chartcard:fullscreen .fullscreen-replay-dock .control,#chartcard:fullscreen .fullscreen-replay-dock .play,#chartcard.expanded-fallback .fullscreen-replay-dock .control,#chartcard.expanded-fallback .fullscreen-replay-dock .play{min-height:29px;padding:5px 8px;font-size:11px}
+ #chartcard:fullscreen .fullscreen-replay-dock #replayRange,#chartcard.expanded-fallback .fullscreen-replay-dock #replayRange{flex:1 1 80px;min-width:70px}
+ #chartcard:fullscreen .fullscreen-replay-dock .rangefoot,#chartcard.expanded-fallback .fullscreen-replay-dock .rangefoot{flex:0 0 auto;font-size:9px}
+}
