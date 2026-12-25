@@ -22,10 +22,15 @@ jobs:
       - name: Run independent timestamp and OHLC regression tests
         run: node tests/accuracy.test.cjs
       - name: Ensure both deployment roots stay identical
+        shell: bash
         run: |
-          for file in app.js worker.js index.html styles.css sw.js manifest.webmanifest; do
-            cmp --silent "$file" "PipReplay/$file" || {
-              echo "Deployment copies differ: $file"
+          set -euo pipefail
+          files=(app.js worker.js index.html styles.css sw.js manifest.webmanifest)
+          for file in "${files[@]}"; do
+            if ! cmp -s "$file" "PipReplay/$file"; then
+              echo "::error file=$file::Root and PipReplay/$file are out of sync"
+              diff -u "$file" "PipReplay/$file" || true
               exit 1
-            }
+            fi
+            echo "Parity OK: $file"
           done
