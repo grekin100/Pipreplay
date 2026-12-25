@@ -162,3 +162,18 @@ canvas{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
  #chartcard:fullscreen .fullscreen-replay-dock #replayRange,#chartcard.expanded-fallback .fullscreen-replay-dock #replayRange{flex:1 1 80px;min-width:70px}
  #chartcard:fullscreen .fullscreen-replay-dock .rangefoot,#chartcard.expanded-fallback .fullscreen-replay-dock .rangefoot{flex:0 0 auto;font-size:9px}
 }
+
+/* Landscape fullscreen: compact the control rails so the chart receives the height. */
+@media(max-width:760px) and (orientation:landscape){
+ #chartcard:fullscreen .charthead,#chartcard.expanded-fallback .charthead{min-height:32px;padding:2px 7px;gap:5px}
+ #chartcard:fullscreen .charthead strong,#chartcard.expanded-fallback .charthead strong{font-size:12px}
+ #chartcard:fullscreen .charttools,#chartcard.expanded-fallback .charttools{gap:2px}
+ #chartcard:fullscreen .tool,#chartcard.expanded-fallback .tool{height:25px;min-width:25px;padding:2px 5px;font-size:11px}
+ #chartcard:fullscreen .timebar,#chartcard.expanded-fallback .timebar{min-height:25px;padding:0 6px;gap:4px}
+ #chartcard:fullscreen .timeframes button,#chartcard.expanded-fallback .timeframes button{padding:2px 6px;font-size:10px;line-height:18px}
+ #chartcard:fullscreen .chartfoot,#chartcard.expanded-fallback .chartfoot{min-height:19px;padding:1px 7px;font-size:9px}
+ #chartcard:fullscreen .fullscreen-replay-dock,#chartcard.expanded-fallback .fullscreen-replay-dock{padding:2px 6px;gap:4px}
+ #chartcard:fullscreen .fullscreen-replay-dock .control,#chartcard:fullscreen .fullscreen-replay-dock .play,#chartcard.expanded-fallback .fullscreen-replay-dock .control,#chartcard.expanded-fallback .fullscreen-replay-dock .play{min-height:25px;padding:3px 6px;font-size:10px}
+ #chartcard:fullscreen .fullscreen-replay-dock #replayRange,#chartcard.expanded-fallback .fullscreen-replay-dock #replayRange{min-width:55px}
+ #chartcard:fullscreen .fullscreen-replay-dock .rangefoot,#chartcard.expanded-fallback .fullscreen-replay-dock .rangefoot{font-size:8px}
+}
