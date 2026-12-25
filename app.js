@@ -50,7 +50,7 @@ $('deleteDataset').onclick=()=>{if(db&&confirm('Delete this local dataset?'))sen
 $('priceSide').onchange=e=>{const next=e.target.value;if(next===side)return;if(next==='ask'&&!db?.askAvailable){e.target.value=side;say('Ask data is not available in this dataset.');return}side=next;preserveViewport=true;candles(true)};
 $('timeframes').onclick=e=>{let b=e.target.closest('[data-tf]');if(!b)return;tf=b.dataset.tf;document.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('active',x===b));candles()};
 function stopPlayback(){if(playTimer!==null){clearInterval(playTimer);playTimer=null}playing=false;$('playBtn').textContent='▶ Play'}
-function advanceReplay(){if(!fullBars.length){stopPlayback();return}if(pos>=fullBars.length-1){stopPlayback();return}pos++;replayTime=fullBars[pos].lastTickTime;bars=fullBars.slice(0,pos+1);if(pos>=view.start+view.count)view.start=Math.max(0,pos-view.count+1);draw()}
+function advanceReplay(){if(!fullBars.length){stopPlayback();return}if(pos>=fullBars.length-1){stopPlayback();return}pos++;replayTime=fullBars[pos].lastTickTime;if(bars.length<pos+1)bars.push(fullBars[pos]);if(pos>=view.start+view.count)view.start=Math.max(0,pos-view.count+1);draw()}
 function startPlayback(){if(!fullBars.length||!bars.length){say('Load candle data before starting replay.');return}if(pos>=fullBars.length-1){say('Replay is already at the latest candle.');return}stopPlayback();playing=true;$('playBtn').textContent='Ⅱ Pause';const speed=Math.max(.25,Number($('speed').value)||1);playTimer=setInterval(advanceReplay,Math.max(16,500/speed))}
 $('playBtn').onclick=()=>{if(playing)stopPlayback();else startPlayback()};
 $('speed').onchange=()=>{if(playing)startPlayback()};
