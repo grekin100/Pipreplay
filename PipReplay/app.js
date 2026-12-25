@@ -34,9 +34,9 @@ data.forEach((b,i)=>{const xx=x(i),up=b.close>=b.open,color=up?'#18a77b':'#e05b6
 marks.forEach(m=>{const ax=xForTime(m.a.time,z),ay=y(m.a.price),bx=xForTime(m.b.time,z),by=y(m.b.price);g.strokeStyle=m.kind==='rr'?'#d6a647':'#d6a647';g.lineWidth=2;g.beginPath();g.moveTo(ax,ay);g.lineTo(bx,by);if(m.c){g.lineTo(xForTime(m.c.time,z),y(m.c.price))}g.stroke();if(m.kind==='rr'&&m.c){g.setLineDash([4,3]);g.beginPath();g.moveTo(bx,by);g.lineTo(xForTime(m.c.time,z),y(m.c.price));g.stroke();g.setLineDash([])}});
 g.restore();
 // The plot boundary is a hard clipping edge. No candle or drawing is rendered in the reserved right gutter.
-g.strokeStyle=dark?'#526174':'#aeb8c6';g.lineWidth=1;g.setLineDash([4,3]);g.beginPath();g.moveTo(plotRight+.5,T);g.lineTo(plotRight+.5,plotBottom);g.stroke();g.setLineDash([]);
+g.strokeStyle=dark?'#28323e':'#e8edf2';g.lineWidth=1;g.beginPath();g.moveTo(plotRight+.5,T);g.lineTo(plotRight+.5,plotBottom);g.stroke();
 g.fillStyle=dark?'#9ba8b6':'#778392';g.font='11px system-ui';for(let i=0;i<=5;i++){const yy=T+i*PH/5;g.fillText(price(hi-i*(hi-lo)/5),axisX+7,yy+4)}
-g.fillStyle=dark?'#151e29':'#f7f9fc';g.fillRect(plotRight+1,T,Math.max(0,axisX-plotRight-1),PH);
+g.fillStyle=dark?'#111821':'#ffffff';g.fillRect(plotRight+1,T,Math.max(0,axisX-plotRight-1),PH);
 g.strokeStyle=dark?'#28323e':'#e8edf2';g.beginPath();g.moveTo(axisX+.5,T);g.lineTo(axisX+.5,plotBottom);g.stroke();
 const b=bars[pos];$('ohlc').textContent=b?'O '+price(b.open)+' H '+price(b.high)+' L '+price(b.low)+' C '+price(b.close):'O — H — L — C —';$('replayDate').textContent=b?date(b.time):'—';$('replayCount').textContent=b?(pos+1)+' / '+fullBars.length+' candles':'0 / 0 candles';$('replayRange').max=Math.max(0,fullBars.length-1);$('replayRange').value=pos;$('chartMeta').textContent=db?side.toUpperCase()+' · '+tf+' · '+db.ticks.toLocaleString()+' ticks':'Bid · import a dataset';$('timezoneLabel').textContent='NEW YORK · EASTERN TIME · '+side.toUpperCase()}
 
@@ -54,7 +54,16 @@ $('stepBack').onclick=()=>cursor(pos-1);$('stepForward').onclick=()=>cursor(pos+
 $('zoomInBtn').onclick=()=>{view.count=Math.max(20,Math.floor(view.count*.8));draw()};$('zoomOutBtn').onclick=()=>{view.count=Math.min(1200,Math.ceil(view.count*1.25));draw()};$('priceFitBtn').onclick=()=>{view.lo=view.hi=null;draw()};$('resetViewBtn').onclick=()=>{view.start=Math.max(0,bars.length-view.count);view.lo=view.hi=null;draw()};
 $('crosshairBtn').onclick=()=>{mode='crosshair';first=null};$('trendBtn').onclick=()=>{mode='trend';first=null;say('Tap two chart points to draw a trendline')};$('rrBtn').onclick=()=>{mode='rr';first=null;say('Tap entry, stop, then target')};$('clearDrawings').onclick=()=>{marks=[];saveDrawings();draw()};$('deleteSelectedDrawing').onclick=()=>{marks.pop();saveDrawings();draw();$('drawingMenu').classList.add('hidden')};$('cancelDrawingMenu').onclick=()=>$('drawingMenu').classList.add('hidden');
 $('themeBtn').onclick=()=>{let d=document.documentElement.dataset.theme!=='dark';document.documentElement.dataset.theme=d?'dark':'light';localStorage.setItem('pip-theme',d?'dark':'light');draw()};
-$('fullscreenBtn').onclick=()=>{if(!document.fullscreenElement)$('chartcard').requestFullscreen?.();else document.exitFullscreen?.()};
+const chartCard=$('chartcard'),replayDock=$('fullscreenReplayDock');
+const replayElements=['.replayrow','#replayRange','.rangefoot'].map(sel=>$(sel)||document.querySelector(sel));
+let replayPlaceholders=[];
+function moveReplayIntoFullscreen(){if(replayPlaceholders.length)return;replayPlaceholders=replayElements.map(el=>{const marker=document.createComment('replay-control-position');el.parentNode.insertBefore(marker,el);replayDock.appendChild(el);return marker});}
+function restoreReplayAfterFullscreen(){if(!replayPlaceholders.length)return;replayElements.forEach((el,i)=>{const marker=replayPlaceholders[i];if(marker.parentNode)marker.parentNode.insertBefore(el,marker);marker.remove()});replayPlaceholders=[];}
+function syncFullscreenLayout(){const active=document.fullscreenElement===chartCard||chartCard.classList.contains('expanded-fallback');if(active)moveReplayIntoFullscreen();else restoreReplayAfterFullscreen();document.body.classList.toggle('chart-fullscreen',active);requestAnimationFrame(resize);}
+$('fullscreenBtn').onclick=async()=>{if(document.fullscreenElement===chartCard){await document.exitFullscreen?.();return}if(document.fullscreenElement){await document.exitFullscreen?.()}try{if(chartCard.requestFullscreen)await chartCard.requestFullscreen();else{chartCard.classList.add('expanded-fallback');syncFullscreenLayout()}}catch(_){chartCard.classList.add('expanded-fallback');syncFullscreenLayout()}};
+document.addEventListener('fullscreenchange',syncFullscreenLayout);
+window.addEventListener('resize',()=>requestAnimationFrame(resize),{passive:true});
+window.addEventListener('orientationchange',()=>setTimeout(resize,120),{passive:true});
 $('calcRR').onclick=()=>{let a=+$('entry').value,b=+$('stop').value,t=+$('target').value;if(![a,b,t].every(Number.isFinite)||a===b){$('rrResult').textContent='Enter valid prices; entry and stop must differ.';return}let pip=db&&/JPY/.test(db.symbol||'')?.01:.0001;$('rrResult').textContent='Risk: '+(Math.abs(a-b)/pip).toFixed(1)+' pips · Reward: '+(Math.abs(t-a)/pip).toFixed(1)+' pips · R:R '+(Math.abs(t-a)/Math.abs(a-b)).toFixed(2)};
 
 let down=null,lastTap=0,activePointers=new Map(),pinch=null;
