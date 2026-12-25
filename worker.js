@@ -158,7 +158,38 @@ async function aggregateStored(id,tf,cutoff,side,meta){
 }
 async function readCachedCandles(id,tf,side){const key=id+'|'+tf+'|'+side;if(candleMemoryCache.has(key))return candleMemoryCache.get(key);const range=IDBKeyRange.bound([id,tf,side,0],[id,tf,side,Number.MAX_SAFE_INTEGER]);const chunks=await request(tx('candles').index('datasetTfSide').getAll(range));if(!chunks.length)return null;chunks.sort((a,b)=>a.seq-b.seq);const data=chunks.flatMap(x=>x.data);rememberCandles(key,data);return data}
 async function storeCandles(id,tf,side,data){rememberCandles(id+'|'+tf+'|'+side,data);const store=tx('candles','readwrite');for(let i=0,seq=0;i<data.length;i+=CANDLE_CHUNK,seq++)store.put({datasetId:id,tf,side,seq,data:data.slice(i,i+CANDLE_CHUNK)});await new Promise((resolve,reject)=>{store.transaction.oncomplete=resolve;store.transaction.onerror=()=>reject(store.transaction.error);store.transaction.onabort=()=>reject(store.transaction.error)})}
-async function buildAllCaches(id,meta){const tfs=Object.keys(TF),sides=meta.askAvailable?['bid','ask']:['bid'];let done=0,total=tfs.length*sides.length;for(const side of sides){for(const tf of tfs){const existing=await readCachedCandles(id,tf,side);if(existing===null){const data=await aggregateStored(id,tf,Infinity,side,meta);await storeCandles(id,tf,side,data)}done++;postMessage({type:'progress',phase:'cacheReady',completed:done,total,detail:'Prepared '+side.toUpperCase()+' '+tf+' candles'})}}}
+async function aggregateAllStored(id,tfs,side,meta){
+ const states=tfs.map(tf=>({tf,bucket:makeBucketizer(tf),out:[],cur:null}));
+ let seen=0,lastReport=0;const stride=meta?.storageStride||2,priceIndex=side==='ask'&&stride===3?2:1,total=Math.max(1,meta?.ticks||0);
+ const add=(t,p)=>{if(!Number.isFinite(t)||!Number.isFinite(p))return;for(const s of states){const start=s.bucket(t);if(!s.cur||s.cur.time!==start){if(s.cur)s.out.push(s.cur);s.cur={time:start,open:p,high:p,low:p,close:p,count:1,firstTickTime:t,lastTickTime:t}}else{s.cur.high=Math.max(s.cur.high,p);s.cur.low=Math.min(s.cur.low,p);s.cur.close=p;s.cur.count++;s.cur.lastTickTime=t}}};
+ const report=()=>postMessage({type:'progress',phase:'cacheBuild',side,ticksSeen:Math.min(seen,total),totalTicks:total,detail:'One-pass '+side.toUpperCase()+' build · '+states.map(s=>s.tf).join(', ')});
+ if((meta?.outOfOrder||0)>0){
+  const rows=await readTicks(id,side);
+  for(let i=0;i<rows.length;i++){add(rows[i].t,rows[i].b);seen++;if(seen-lastReport>=32768){lastReport=seen;report();await yieldWorker()}}
+ }else{
+  await new Promise((resolve,reject)=>{
+   const q=tx('ticks').index('datasetId').openCursor(IDBKeyRange.only(id),'next');
+   q.onsuccess=()=>{const c=q.result;if(!c){resolve();return}const data=c.value.data;for(let i=0;i<data.length;i+=stride){add(data[i],data[i+priceIndex]);seen++}
+    if(seen-lastReport>=32768||seen>=total){lastReport=seen;report()}
+    c.continue();
+   };q.onerror=()=>reject(q.error);
+  });
+ }
+ for(const s of states)if(s.cur)s.out.push(s.cur);
+ return new Map(states.map(s=>[s.tf,s.out]));
+}
+async function buildAllCaches(id,meta){
+ const tfs=Object.keys(TF),sides=meta.askAvailable?['bid','ask']:['bid'];let done=0,total=tfs.length*sides.length;
+ for(const side of sides){
+  const missing=[];
+  for(const tf of tfs){const existing=await readCachedCandles(id,tf,side);if(existing===null)missing.push(tf);else{done++;postMessage({type:'progress',phase:'cacheReady',completed:done,total,detail:'Existing '+side.toUpperCase()+' '+tf+' cache'})}}
+  if(missing.length){
+   postMessage({type:'progress',phase:'cacheBuild',side,ticksSeen:0,totalTicks:Math.max(1,meta.ticks||0),detail:'Starting one-pass '+side.toUpperCase()+' cache build for '+missing.join(', ')});
+   const built=await aggregateAllStored(id,missing,side,meta);
+   for(const tf of missing){await storeCandles(id,tf,side,built.get(tf));done++;postMessage({type:'progress',phase:'cacheReady',completed:done,total,detail:'Saved '+side.toUpperCase()+' '+tf+' candles'})}
+  }
+ }
+}
 async function candles(id,tf,cutoff,requestId,side='bid'){const meta=await request(tx('datasets').get(id));if(side==='ask'&&!meta?.askAvailable)throw Error('This dataset has no valid Ask tick data. Import a CSV containing Timestamp, Bid and Ask columns.');let data=await readCachedCandles(id,tf,side);if(data===null){data=await aggregateStored(id,tf,Infinity,side,meta);await storeCandles(id,tf,side,data)}if(cutoff!=null)data=data.filter(b=>b.lastTickTime<=cutoff);postMessage({type:'candles',datasetId:id,tf,side,candles:data,cutoff:cutoff??null,requestId:requestId??null,cacheHit:true})}
-async function handle(m){try{if(m.type==='init'){db=await openDB();postMessage({type:'ready',engineVersion:'tick-stream-v24'})}else if(!db)throw Error('Database is not ready');else if(m.type==='list')await list();else if(m.type==='import')await importFile(m.file,m.datasetId,m.timestampOffsetMinutes??0);else if(m.type==='candles')await candles(m.datasetId,m.tf,m.cutoff,m.requestId,m.side||'bid');else if(m.type==='delete')await deleteDataset(m.datasetId);else if(m.type==='load'){const datasets=await allDatasets();const dataset=datasets.find(x=>x.id===m.datasetId);if(dataset){postMessage({type:'progress',phase:'cacheStart',detail:'Restoring prepared candle cache'});try{await buildAllCaches(dataset.id,dataset)}catch(cacheError){postMessage({type:'cacheWarning',message:'Some candle caches could not be restored. Missing timeframes will be prepared when first selected.'})}}postMessage({type:'loaded',dataset,cachePrepared:!!dataset})}}catch(e){postMessage({type:'error',message:e.message||String(e),request:m.type})}}
+async function handle(m){try{if(m.type==='init'){db=await openDB();postMessage({type:'ready',engineVersion:'tick-stream-v25'})}else if(!db)throw Error('Database is not ready');else if(m.type==='list')await list();else if(m.type==='import')await importFile(m.file,m.datasetId,m.timestampOffsetMinutes??0);else if(m.type==='candles')await candles(m.datasetId,m.tf,m.cutoff,m.requestId,m.side||'bid');else if(m.type==='delete')await deleteDataset(m.datasetId);else if(m.type==='load'){const datasets=await allDatasets();const dataset=datasets.find(x=>x.id===m.datasetId);if(dataset){postMessage({type:'progress',phase:'cacheStart',detail:'Restoring prepared candle cache'});try{await buildAllCaches(dataset.id,dataset)}catch(cacheError){postMessage({type:'cacheWarning',message:'Some candle caches could not be restored. Missing timeframes will be prepared when first selected.'})}}postMessage({type:'loaded',dataset,cachePrepared:!!dataset})}}catch(e){postMessage({type:'error',message:e.message||String(e),request:m.type})}}
 onmessage=e=>handle(e.data);
