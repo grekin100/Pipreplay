@@ -7,7 +7,7 @@ let tvChartApi=null,tvSeries=null,renderedBars=null,lastChartTheme='',lastPriceS
 let db=null,engineVersion='checking',tf='1m',side='bid',bars=[],fullBars=[],replayTime=null,pos=0,playTimer=null,playing=false,mode='crosshair',marks=[],first=null,selectedDrawingIndex=-1,crosshairPoint=null,preserveViewport=false,view={start:0,count:120,lo:null,hi:null};
 const say=s=>{const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(say.t);say.t=setTimeout(()=>t.classList.remove('show'),2600)};
 const loading=(v,s)=>{$('loadingOverlay').classList.toggle('hidden',!v);if(s)$('loadingText').textContent=s};
-const price=n=>Number.isFinite(n)?n.toFixed(5):'—';
+const price=n=>Number.isFinite(n)?n.toFixed(/JPY/i.test(db?.symbol||'')?3:5):'—';
 const date=n=>new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',dateStyle:'medium',timeStyle:'short'}).format(new Date(n));
 let candleRequestId=0;function send(type,x){const payload=Object.assign({type:type},x||{});if(type==='candles')payload.requestId=++candleRequestId;w.postMessage(payload)}
 function resize(){let r=c.getBoundingClientRect(),d=Math.min(3,devicePixelRatio||1);c.width=r.width*d;c.height=r.height*d;g.setTransform(d,0,0,d,0,0);if(tvChartApi)tvChartApi.resize(r.width,r.height);draw()}
