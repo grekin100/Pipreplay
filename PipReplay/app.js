@@ -13,7 +13,7 @@ let candleRequestId=0;function send(type,x){const payload=Object.assign({type:ty
 function resize(){let r=c.getBoundingClientRect(),d=Math.min(3,devicePixelRatio||1);c.width=r.width*d;c.height=r.height*d;g.setTransform(d,0,0,d,0,0);if(tvChartApi)tvChartApi.resize(r.width,r.height);draw()}
 
 
-function geom(){const r=c.getBoundingClientRect(),W=r.width,H=r.height,AX=tvSeries?tvSeries.priceScale().width():78,B=tvChartApi?tvChartApi.timeScale().height():30,plotRight=Math.max(80,W-AX),plotBottom=Math.max(80,H-B);return{W,H,L:0,AX,GAP:0,T:0,B,plotRight,plotBottom,PW:plotRight,PH:plotBottom,axisX:plotRight}}
+function geom(){const r=c.getBoundingClientRect(),W=r.width,H=r.height,AX=tvSeries?tvSeries.priceScale().width():78,B=tvChartApi?tvChartApi.timeScale().height():30,plotRight=Math.max(80,W-AX),plotBottom=Math.max(80,H-B);return{W,H,L:0,AX,GAP:0,T:0,B,plotRight,plotBottom,PW:plotRight,PH:plotBottom,axisX:W}}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
 function initTVChart(){
  if(!window.LightweightCharts){say('TradingView chart engine could not load. Check your connection and reload.');return}
