@@ -197,3 +197,8 @@ canvas{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #chartcard:fullscreen .fullscreen-replay-dock .replayrow,#chartcard.expanded-fallback .fullscreen-replay-dock .replayrow{display:none}
 #chartcard:fullscreen .fullscreen-replay-dock #replayRange,#chartcard.expanded-fallback .fullscreen-replay-dock #replayRange{display:block;width:100%;min-width:0;height:15px;margin:0;pointer-events:auto;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
 #chartcard:fullscreen .fullscreen-replay-dock .rangefoot,#chartcard.expanded-fallback .fullscreen-replay-dock .rangefoot{display:flex;justify-content:space-between;padding:0 3px;font-size:9px;color:var(--text);text-shadow:0 1px 3px var(--chart);pointer-events:none}
+
+/* TradingView Lightweight Charts is the primary market renderer; canvas remains a transparent drawing layer. */
+.chartwrap{isolation:isolate;overflow:hidden}
+#tvChart{position:absolute;inset:0;z-index:0;width:100%;height:100%;}
+#chart{position:absolute;inset:0;z-index:1;width:100%;height:100%;background:transparent;pointer-events:auto;}
