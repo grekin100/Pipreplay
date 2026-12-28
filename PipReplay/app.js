@@ -1,5 +1,5 @@
 /* PipReplay UI controller · release v31 */
-const APP_VERSION='v30';
+const APP_VERSION='v31';
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id),w=new Worker('worker.js'),c=$('chart'),g=c.getContext('2d');
