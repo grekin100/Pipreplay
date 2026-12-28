@@ -1,0 +1,7 @@
+.git/**
+.github/**
+tests/**
+PipReplay/**
+README.md
+wrangler.jsonc
+.assetsignore
