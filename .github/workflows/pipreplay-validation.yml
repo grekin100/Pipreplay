@@ -34,3 +34,17 @@ jobs:
             fi
             echo "Parity OK: $file"
           done
+
+  deploy-cloudflare-worker:
+    name: Deploy Cloudflare Worker
+    needs: syntax-and-deployment-parity
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy PipReplay static assets to its workers.dev Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
