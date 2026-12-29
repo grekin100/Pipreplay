@@ -1,5 +1,5 @@
-/* PipReplay UI controller · release v34 */
-const APP_VERSION='v34';
+/* PipReplay UI controller · release v35 */
+const APP_VERSION='v35';
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id),w=new Worker('worker.js'),c=$('chart'),g=c.getContext('2d');
@@ -107,7 +107,7 @@ if(m.type==='deleted'){db=null;marks=[];side='bid';$('priceSide').value='bid';$(
 if(m.type==='cacheWarning'){say(m.message)}
 if(m.type==='error'){loading(false);preserveViewport=false;$('loadStatus').textContent='Error';say(m.message)}};
 document.querySelectorAll('.mobile-nav-link').forEach(link=>link.addEventListener('click',()=>{document.querySelectorAll('.mobile-nav-link').forEach(item=>item.classList.toggle('active',item===link))}));
-if(localStorage.getItem('pip-theme')==='dark')document.documentElement.dataset.theme='dark';else document.documentElement.dataset.theme='light';
+if(localStorage.getItem('pip-theme')==='light')document.documentElement.dataset.theme='light';else document.documentElement.dataset.theme='dark';
 if(navigator.storage?.estimate)navigator.storage.estimate().then(x=>$('quotaText').textContent='Storage used '+(x.usage/1048576).toFixed(1)+' MB of '+(x.quota/1048576).toFixed(1)+' MB available');
 if(navigator.storage?.persist)navigator.storage.persist().then(ok=>$('storageStatus').textContent=ok?'Persistent local storage':'Local storage');
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
