@@ -19,6 +19,22 @@
   <button id="deleteDataset" class="control" disabled>Delete dataset</button>
   <span id="datasetLabel" class="muted">No dataset loaded</span>
  </div></section>
+
+ <section class="overview-grid" id="overviewPanel" aria-label="Replay dashboard overview">
+  <article class="overview-card movement-card">
+   <div class="overview-card-head"><div><span class="eyebrow">MARKET ACTIVITY</span><h2>Recent candle movement</h2></div><span class="overview-live" id="overviewMarketState">Waiting for data</span></div>
+   <div class="movement-chart" id="movementChart" role="img" aria-label="Recent candle movement bar chart"><span class="chart-placeholder">Import tick data to see recent price movement</span></div>
+   <div class="overview-foot"><span>12 most recent candles</span><span id="movementRange">—</span></div>
+  </article>
+  <article class="overview-card progress-card">
+   <div class="overview-card-head"><div><span class="eyebrow">REPLAY STATUS</span><h2>Replay completion</h2></div><span class="overview-dot"></span></div>
+   <div class="progress-content">
+    <div class="progress-ring" id="progressRing" role="img" aria-label="Replay completion 0 percent"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="48"/><circle class="ring-value" id="progressRingValue" cx="60" cy="60" r="48"/></svg><div class="ring-center"><strong id="replayPercent">0%</strong><span>complete</span></div></div>
+    <div class="progress-details"><div><span>Current candle</span><b id="overviewCurrent">0 / 0</b></div><div><span>Remaining</span><b id="overviewRemaining">0 candles</b></div><div><span>Playback</span><b id="overviewPlayback">Paused</b></div></div>
+   </div>
+   <div class="overview-foot"><span>Historical replay only</span><span>No live trading</span></div>
+  </article>
+ </section>
  <section class="chartcard" id="chartcard">
   <div class="charthead">
    <div class="instrument"><strong id="chartSymbol">GBPUSD</strong><span class="muted" id="chartMeta">Bid · import a dataset</span></div>
