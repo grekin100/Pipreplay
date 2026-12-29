@@ -1,5 +1,5 @@
-/* PipReplay UI controller · release v35 */
-const APP_VERSION='v35';
+/* PipReplay UI controller · release v36 */
+const APP_VERSION='v36';
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id),w=new Worker('worker.js'),c=$('chart'),g=c.getContext('2d');
@@ -46,7 +46,30 @@ function findDrawingAt(p,z,lo,hi){for(let i=marks.length-1;i>=0;i--){const m=mar
 function showDrawingMenu(p){const menu=$('drawingMenu'),wrap=$('chartwrap'),cr=c.getBoundingClientRect(),wr=wrap.getBoundingClientRect();menu.classList.remove('hidden');const left=p.x+cr.left-wr.left+12,top=p.y+cr.top-wr.top+12;menu.style.left=clamp(left,8,Math.max(8,wr.width-menu.offsetWidth-8))+'px';menu.style.top=clamp(top,8,Math.max(8,wr.height-menu.offsetHeight-8))+'px'}
 function hideDrawingMenu(){$('drawingMenu').classList.add('hidden');selectedDrawingIndex=-1}
 
-function draw(){syncChartData();const z=geom(),{W,H,L,T,plotRight,plotBottom}=z,dark=document.documentElement.dataset.theme==='dark';g.clearRect(0,0,W,H);if(!bars.length){$('emptyState').classList.remove('hidden');return}$('emptyState').classList.add('hidden');
+
+function renderReplayOverview(){
+ const host=$('movementChart'),ring=$('progressRingValue');
+ const loaded=!!(db&&fullBars.length);
+ const total=fullBars.length,completed=loaded?Math.max(0,Math.min(total,pos+1)):0;
+ const pct=total>1?Math.round((pos/(total-1))*100):0;
+ $('replayPercent').textContent=pct+'%';
+ $('progressRing').setAttribute('aria-label','Replay completion '+pct+' percent');
+ ring.style.strokeDashoffset=String(301.593-(301.593*pct/100));
+ $('overviewCurrent').textContent=completed.toLocaleString()+' / '+total.toLocaleString();
+ $('overviewRemaining').textContent=Math.max(0,total-completed).toLocaleString()+' candles';
+ $('overviewPlayback').textContent=playing?'Playing':'Paused';
+ $('overviewMarketState').textContent=loaded?'Dataset loaded':'Waiting for data';
+ $('overviewMarketState').classList.toggle('ready',loaded);
+ $('movementRange').textContent=loaded?((bars.length?bars[bars.length-1].close:0).toFixed(/JPY/i.test(db.symbol||'')?3:5)):'—';
+ if(!loaded||!bars.length){host.innerHTML='<span class="chart-placeholder">Import tick data to see recent price movement</span>';return}
+ const sample=bars.slice(-12),moves=sample.map(b=>b.close-b.open),max=Math.max(...moves.map(Math.abs),1e-12);
+ const width=480,height=132,base=66,barW=22,gap=15,start=13;
+ const barsSvg=moves.map((v,i)=>{const h=Math.max(3,Math.abs(v)/max*49),x=start+i*(barW+gap),y=v>=0?base-h:base;return '<rect x="'+x+'" y="'+y+'" width="'+barW+'" height="'+h+'" rx="5" fill="'+(v>=0?'#20bd8b':'#f06a78')+'" opacity=".92"/>'}).join('');
+ const grid=[28,66,104].map(y=>'<line x1="5" y1="'+y+'" x2="475" y2="'+y+'" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 5"/>').join('');
+ const svg='<svg viewBox="0 0 '+width+' '+height+'" preserveAspectRatio="none" aria-hidden="true">'+grid+'<line x1="5" y1="'+base+'" x2="475" y2="'+base+'" stroke="var(--muted)" stroke-opacity=".55" stroke-width="1"/>'+barsSvg+'</svg>';
+ host.innerHTML=svg;
+}
+function draw(){syncChartData();renderReplayOverview();const z=geom(),{W,H,L,T,plotRight,plotBottom}=z,dark=document.documentElement.dataset.theme==='dark';g.clearRect(0,0,W,H);if(!bars.length){$('emptyState').classList.remove('hidden');return}$('emptyState').classList.add('hidden');
 g.save();g.beginPath();g.rect(L,T,plotRight,plotBottom);g.clip();
 marks.forEach((m,i)=>{const ax=xForTime(m.a.time,z),ay=yForPrice(m.a.price,z),bx=xForTime(m.b.time,z),by=yForPrice(m.b.price,z);g.strokeStyle=m.kind==='trend'?'#2684ff':(i===selectedDrawingIndex?'#2684ff':'#d6a647');g.lineWidth=i===selectedDrawingIndex?3:2;g.beginPath();g.moveTo(ax,ay);g.lineTo(bx,by);if(m.c)g.lineTo(xForTime(m.c.time,z),yForPrice(m.c.price,z));g.stroke();if(m.kind==='rr'&&m.c){g.setLineDash([4,3]);g.beginPath();g.moveTo(bx,by);g.lineTo(xForTime(m.c.time,z),yForPrice(m.c.price,z));g.stroke();g.setLineDash([])}});
 if(mode==='trend'&&first&&previewAnchor){const ax=xForTime(first.time,z),ay=yForPrice(first.price,z),bx=xForTime(previewAnchor.time,z),by=yForPrice(previewAnchor.price,z);g.strokeStyle='#2684ff';g.lineWidth=2.5;g.setLineDash([]);g.beginPath();g.moveTo(ax,ay);g.lineTo(bx,by);g.stroke();g.setLineDash([]);g.fillStyle='#2684ff';g.beginPath();g.arc(ax,ay,4,0,Math.PI*2);g.arc(bx,by,4,0,Math.PI*2);g.fill()}
