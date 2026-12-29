@@ -106,6 +106,7 @@ if(m.type==='candles'){if(m.requestId!==candleRequestId||m.datasetId!==db?.id||m
 if(m.type==='deleted'){db=null;marks=[];side='bid';$('priceSide').value='bid';$('priceSide').disabled=true;bars=[];fullBars=[];replayTime=null;$('datasetLabel').textContent='No dataset loaded';$('deleteDataset').disabled=true;list();loading(false);draw()}
 if(m.type==='cacheWarning'){say(m.message)}
 if(m.type==='error'){loading(false);preserveViewport=false;$('loadStatus').textContent='Error';say(m.message)}};
+document.querySelectorAll('.mobile-nav-link').forEach(link=>link.addEventListener('click',()=>{document.querySelectorAll('.mobile-nav-link').forEach(item=>item.classList.toggle('active',item===link))}));
 if(localStorage.getItem('pip-theme')==='dark')document.documentElement.dataset.theme='dark';else document.documentElement.dataset.theme='light';
 if(navigator.storage?.estimate)navigator.storage.estimate().then(x=>$('quotaText').textContent='Storage used '+(x.usage/1048576).toFixed(1)+' MB of '+(x.quota/1048576).toFixed(1)+' MB available');
 if(navigator.storage?.persist)navigator.storage.persist().then(ok=>$('storageStatus').textContent=ok?'Persistent local storage':'Local storage');
